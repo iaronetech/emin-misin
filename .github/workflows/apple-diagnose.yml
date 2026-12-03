@@ -59,4 +59,13 @@ jobs:
               testers = tryget(f"betaTesters?filter[betaGroups]={g['id']}&limit=50")["data"]
               print("group", ga.get("name"), "internal" if ga.get("isInternalGroup") else "external",
                     "allBuilds:", ga.get("hasAccessToAllBuilds"), "testers:", len(testers))
+          print("== TESTFLIGHT CRASH REPORTS ==")
+          for c in tryget("apps/6842481484/betaFeedbackCrashSubmissions?limit=5")["data"]:
+              ca = c["attributes"]
+              print("crash", ca.get("createdDate"), ca.get("deviceModel"), ca.get("osVersion"), "build:", ca.get("buildBundleId"))
+              log = tryget(f"betaFeedbackCrashSubmissions/{c['id']}/crashLog").get("data") or {}
+              text = (log.get("attributes") or {}).get("logText") or ""
+              lines = text.splitlines()
+              print("\n".join(lines[:160]))
+              print("-----")
           PY
