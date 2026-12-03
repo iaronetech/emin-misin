@@ -1,0 +1,105 @@
+name: iOS simulator launch test
+
+# Uygulamayı Release modunda simülatöre kurup açar; çökerse kaydı loga yazar.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/ios-simulator-test.yml"]
+
+concurrency:
+  group: simulator-test
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Patch expo-modules-jsi for Xcode 26.3
+        run: |
+          python3 - <<'PY'
+          p = "node_modules/expo-modules-jsi/apple/Sources/ExpoModulesJSI/Runtime/Values/JavaScriptObject.swift"
+          s = open(p).read()
+          old = """    try runtime._withUnsafeGuaranteedRef { runtime in
+                try JavaScriptActor.assumeIsolated {
+                  try encode(JavaScriptValue.Slot(slot), runtime)"""
+          new = """    let slotAddress = Int(bitPattern: slot)
+              try runtime._withUnsafeGuaranteedRef { runtime in
+                try JavaScriptActor.assumeIsolated {
+                  try encode(JavaScriptValue.Slot(UnsafeMutablePointer<facebook.jsi.Value>(bitPattern: slotAddress)!), runtime)"""
+          if old in s:
+              open(p, "w").write(s.replace(old, new, 1)); print("patched")
+          else:
+              print("pattern not found; skipping (package may already be fixed)")
+          PY
+
+      - name: Generate iOS project
+        run: npx expo prebuild --platform ios --clean
+
+      - name: Build Release for simulator
+        working-directory: ios
+        run: |
+          xcodebuild build \
+            -workspace Eminmisin.xcworkspace \
+            -scheme Eminmisin \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="-" DEVELOPMENT_TEAM="" \
+            > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE " error: |BUILD FAILED" "$RUNNER_TEMP/build.log" | head -50; tail -60 "$RUNNER_TEMP/build.log"; exit 1; }
+          tail -5 "$RUNNER_TEMP/build.log"
+
+      - name: Inspect app bundle
+        run: |
+          APP=$(find "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator" -maxdepth 1 -name "*.app" | head -1)
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          echo "== bundle top level"; ls -la "$APP" | head -60
+          echo "== PlugIns"; ls "$APP/PlugIns" 2>/dev/null || echo "(none)"
+          echo "== Frameworks"; ls "$APP/Frameworks" 2>/dev/null | head -40
+          echo "== main.jsbundle"; ls -la "$APP/main.jsbundle" 2>/dev/null || echo "MISSING main.jsbundle"
+          echo "== Info.plist icon keys"; plutil -p "$APP/Info.plist" | grep -iE "icon|CFBundleExecutable|CFBundleIdentifier|MinimumOSVersion" || true
+          echo "== Assets.car icons"; xcrun --sdk iphonesimulator assetutil --info "$APP/Assets.car" 2>/dev/null | grep -iE '"Name"|AppIcon' | sort -u | head -20 || echo "no Assets.car"
+
+      - name: Launch on simulator and collect crash
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
+          echo "simulator: $UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          BID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
+          START=$(date "+%Y-%m-%d %H:%M:%S")
+          xcrun simctl launch "$UDID" "$BID" || true
+          sleep 40
+          echo "== still running?"; xcrun simctl spawn "$UDID" launchctl list | grep -i "$BID" || echo "APP IS NOT RUNNING (crashed or exited)"
+          echo "== app log"
+          xcrun simctl spawn "$UDID" log show --start "$START" --predicate 'process == "Eminmisin"' --style compact 2>/dev/null \
+            | grep -iE "error|exception|fatal|crash|terminat|unhandled|assert|RCT|Expo|hermes" | head -150
+          echo "== crash reports"
+          for f in $(ls -t ~/Library/Logs/DiagnosticReports/Eminmisin* 2>/dev/null | head -2); do
+            echo "---- $f"; head -c 20000 "$f"; echo
+          done
+          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/screen.png" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator-screenshot
+          path: ${{ runner.temp }}/screen.png
+          if-no-files-found: ignore
