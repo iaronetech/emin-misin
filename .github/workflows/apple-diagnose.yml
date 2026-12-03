@@ -36,4 +36,7 @@ jobs:
           for b in get("bundleIds?limit=200")["data"]:
               a = b["attributes"]
               print(b["id"], a.get("identifier"), a.get("platform"))
+          print("== APPS (App Store Connect) ==")
+          for a in get("apps?limit=200&fields[apps]=bundleId,name")["data"]:
+              print(a["id"], a["attributes"].get("bundleId"), "|", a["attributes"].get("name"))
           PY
