@@ -24,6 +24,15 @@ export function isWeatherCacheFresh(
   return now.getTime() - fetchedMs < maxAgeMinutes * 60 * 1000;
 }
 
+/** True when the forecast was fetched on the same local calendar day. */
+export function isForecastForDay(
+  snapshot: WeatherForecastSnapshot | null,
+  day: Date = new Date()
+): boolean {
+  if (!snapshot) return false;
+  return new Date(snapshot.fetchedAt).toDateString() === day.toDateString();
+}
+
 /**
  * Pure domain engine: inspects today's Open-Meteo forecast and derives
  * crisp, scannable departure checklist cards ("Unutma, senin için düşünür").

@@ -13,7 +13,7 @@ Evden çıkmadan önce tek dokunuşla kontrol yapmanı, saat damgalı ve isteğe
 - **Gerçek Hayat Bildirim Sesleri:** Gerçek kaydedilmiş kapı kilidi, kedi miyavı, anahtar şıngırtısı, kapı tıklatma, yağmur sesi ve akustik çan efektleri + kontrol tiklerinde akıllı ses efekti.
 - **Ev Radarı & Rutinler:** Konum tabanlı çıkış hatırlatması / iç rahatlatma ve haftalık saatli bildirim rutinleri.
 - **Kilit & Ana Ekran Widget'ı:** iOS ve Android için `expo-widgets` tabanlı anlık kontrol durumu widget'ı.
-- **%100 Cihazda Gizlilik:** Hesap, bulut veya reklam yok; tüm kayıtlar ve fotoğraf kanıtları yalnızca cihazında saklanır.
+- **Cihazda Gizlilik:** Hesap, bulut veya reklam yok; kayıtlar ve fotoğraf kanıtları cihazında saklanır. Hava durumu için Open-Meteo'ya yalnızca yaklaşık (~1 km) konum gönderilir.
 
 ## Geliştirme
 

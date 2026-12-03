@@ -7,9 +7,11 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { AppState, useColorScheme } from 'react-native';
+import { AppState, Platform, useColorScheme } from 'react-native';
 import {
+  applyGeofenceEvents,
   buildGeofenceNotificationCopy,
+  buildMissedChecks,
   computePeaceStats,
   evaluateGeofenceExit,
   pruneExpiredPhotoProofs,
@@ -20,6 +22,7 @@ import { createInitialState, formatLocalDateKey } from '../domain/defaults';
 import {
   buildSimulatedWeatherForecast,
   deriveWeatherSuggestions,
+  isForecastForDay,
   isWeatherCacheFresh,
 } from '../domain/weatherLogic';
 import { buildWidgetSnapshot } from '../domain/widgetLogic';
@@ -34,6 +37,7 @@ import { playNotificationSound } from '../services/soundPlayer';
 import { TRANSLATIONS, type Translations } from '../i18n/translations';
 import {
   captureCurrentHomeCoordinates,
+  isHomeGeofencingActive,
   startHomeGeofencing,
   stopHomeGeofencing,
 } from '../services/geofencing';
@@ -48,8 +52,17 @@ import {
   sendImmediateLocalNotification,
   syncRoutineNotifications,
 } from '../services/notifications';
-import { deleteProofPhotos, persistProofPhoto } from '../services/photoStorage';
-import { loadAppState, saveAppState } from '../services/storage';
+import {
+  deleteProofPhotos,
+  persistProofPhoto,
+  sweepOrphanProofPhotos,
+} from '../services/photoStorage';
+import {
+  loadAppState,
+  onGeofenceEvent,
+  saveAppState,
+  takeGeofenceEvents,
+} from '../services/storage';
 import { fetchOpenMeteoForecast } from '../services/weather';
 import { pushWidgetSnapshot } from '../services/widgets';
 import { DARK_PALETTE, LIGHT_PALETTE, type ThemePalette } from '../theme/tokens';
@@ -118,6 +131,7 @@ interface AppContextValue {
   addScenario: (name: string, icon: ItemIconName) => void;
   deleteScenario: (scenarioId: string) => void;
   toggleItemCheck: (itemId: string) => void;
+  playDoorLocked: () => void;
   checkAllActiveItems: (itemIds: string[]) => void;
   attachPhotoProof: (itemId: string, sourceUri: string) => Promise<void>;
   removePhotoProof: (itemId: string) => Promise<void>;
@@ -148,7 +162,9 @@ interface AppContextValue {
 
   // Home Radar / Geofencing
   setHomeLocationCurrent: () => Promise<{ ok: boolean; denied?: boolean }>;
-  toggleHomeRadar: (enabled: boolean) => Promise<{ ok: boolean; denied?: boolean }>;
+  toggleHomeRadar: (
+    enabled: boolean
+  ) => Promise<{ ok: boolean; denied?: boolean; notificationsDenied?: boolean }>;
   setHomeRadius: (radiusMeters: number) => void;
   simulateGeofenceExit: () => Promise<void>;
   simulateGeofenceEnter: () => void;
@@ -184,10 +200,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AppPersistedState>(() => createInitialState('tr'));
   const [inAppBanner, setInAppBanner] = useState<InAppBanner | null>(null);
   const [weatherLoading, setWeatherLoading] = useState(false);
-  const isPersistingRef = useRef(false);
+  const canPersistRef = useRef(false);
+  const refreshWeatherRef = useRef<(() => Promise<void>) | null>(null);
+  const radarEnabledRef = useRef(false);
+  radarEnabledRef.current = state.homeLocation.enabled;
   const lastWidgetHashRef = useRef<string>('');
   const trollCycleRef = useRef<Record<string, number>>({});
   const randomTrollContextIdxRef = useRef(0);
+
+  const t = useMemo<Translations>(
+    () => TRANSLATIONS[state.preferences.language],
+    [state.preferences.language]
+  );
 
   // Initial load + notification setup + retention cleanup + new-day check
   useEffect(() => {
@@ -195,7 +219,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     let mounted = true;
     (async () => {
-      let loaded = await loadAppState();
+      const result = await loadAppState();
+      let loaded = result.state;
+      if (result.status !== 'unreadable') {
+        loaded = applyGeofenceEvents(loaded, await takeGeofenceEvents());
+      }
       const now = new Date();
       const todayKey = formatLocalDateKey(now);
 
@@ -228,6 +256,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         void deleteProofPhotos(expiredUris);
       }
 
+      if (loaded.weather.snapshot && !isForecastForDay(loaded.weather.snapshot, now)) {
+        loaded = { ...loaded, weather: { ...loaded.weather, snapshot: null } };
+      }
+
+      if (result.canSweepPhotos) {
+        // Photos dropped by unchecking, switching scenario or a new day.
+        await sweepOrphanProofPhotos([
+          ...loaded.sessions.flatMap((ss) => ss.events.map((e) => e.photoUri ?? '')),
+          ...Object.values(loaded.active.entries).map((e) => e.photoUri ?? ''),
+        ]);
+      }
+
+      canPersistRef.current = result.status !== 'unreadable';
+      if (mounted && (result.status === 'unreadable' || result.status === 'recovered')) {
+        const tr = TRANSLATIONS[loaded.preferences.language].home;
+        setInAppBanner({
+          id: makeId('banner'),
+          title: tr.storageErrorTitle,
+          body: result.status === 'recovered' ? tr.storageRecovered : tr.storageUnreadable,
+          kind: 'remind',
+        });
+      }
+
       if (mounted) {
         setState(loaded);
         setHydrated(true);
@@ -239,10 +290,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Re-check midnight reset when app returns to foreground
+  const disableHomeRadar = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      homeLocation: { ...prev.homeLocation, enabled: false },
+    }));
+    setInAppBanner({
+      id: makeId('banner'),
+      title: t.staySafe.radarOffTitle,
+      body: t.staySafe.radarOffBody,
+      kind: 'remind',
+    });
+  }, [t]);
+
+  // Roll over to a new day, drop yesterday's forecast and merge background events:
+  // on foreground and every minute while open.
   useEffect(() => {
-    const sub = AppState.addEventListener('change', (nextState) => {
-      if (nextState !== 'active') return;
+    if (!hydrated) return;
+    const mergeEvents = () => {
+      void takeGeofenceEvents().then((events) => {
+        if (events.length > 0) setState((prev) => applyGeofenceEvents(prev, events));
+      });
+    };
+    const tick = () => {
       const now = new Date();
       const todayKey = formatLocalDateKey(now);
       setState((prev) => {
@@ -256,26 +326,47 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (prev.weather.dismissedDateKey && prev.weather.dismissedDateKey !== todayKey) {
           next = {
             ...next,
-            weather: {
-              ...next.weather,
-              dismissedDateKey: todayKey,
-              dismissedItemIds: [],
-            },
+            weather: { ...next.weather, dismissedDateKey: todayKey, dismissedItemIds: [] },
           };
+        }
+        if (prev.weather.snapshot && !isForecastForDay(prev.weather.snapshot, now)) {
+          next = { ...next, weather: { ...next.weather, snapshot: null } };
         }
         return next;
       });
+      mergeEvents();
+    };
+    const onForeground = () => {
+      tick();
+      void refreshWeatherRef.current?.();
+      if (radarEnabledRef.current) {
+        void isHomeGeofencingActive().then((active) => {
+          if (!active && radarEnabledRef.current) disableHomeRadar();
+        });
+      }
+    };
+    onForeground();
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') onForeground();
     });
-    return () => sub.remove();
-  }, []);
+    const timer = setInterval(tick, 60 * 1000);
+    const weatherTimer = setInterval(
+      () => void refreshWeatherRef.current?.(),
+      5 * 60 * 1000
+    );
+    const unsubscribe = onGeofenceEvent(mergeEvents);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+      clearInterval(weatherTimer);
+      unsubscribe();
+    };
+  }, [hydrated, disableHomeRadar]);
 
   // Persist every state change after hydration
   useEffect(() => {
-    if (!hydrated) return;
-    isPersistingRef.current = true;
-    void saveAppState(state).finally(() => {
-      isPersistingRef.current = false;
-    });
+    if (!hydrated || !canPersistRef.current) return;
+    void saveAppState(state);
   }, [state, hydrated]);
 
   // Sync scheduled routine & smart troll notifications whenever inputs change
@@ -288,7 +379,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       state.preferences.notificationTone,
       state.trollReminders,
       state.sessions,
-      state.weather.enabled ? state.weather.snapshot : null,
+      // Without a home location the forecast is only the Istanbul default.
+      state.weather.enabled && state.homeLocation.latitude != null
+        ? state.weather.snapshot
+        : null,
       state.preferences.notificationSound
     ).then((nextIso) => {
       if (cancelled) return;
@@ -320,6 +414,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     state.weather.enabled,
     state.weather.snapshot?.fetchedAt,
     state.weather.snapshot?.simulationKind,
+    state.homeLocation.latitude,
   ]);
 
   const palette = useMemo<ThemePalette>(() => {
@@ -328,11 +423,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (mode === 'light') return LIGHT_PALETTE;
     return systemScheme === 'dark' ? DARK_PALETTE : LIGHT_PALETTE;
   }, [state.preferences.themeMode, systemScheme]);
-
-  const t = useMemo<Translations>(
-    () => TRANSLATIONS[state.preferences.language],
-    [state.preferences.language]
-  );
 
   const activeScenario = useMemo<Scenario>(() => {
     return (
@@ -472,6 +562,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       state.preferences.language,
     ]
   );
+
+  refreshWeatherRef.current = async () => {
+    if (state.weather.enabled) await refreshWeather(false);
+  };
 
   // Auto-fetch live Open-Meteo weather once hydrated
   useEffect(() => {
@@ -822,6 +916,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ]
   );
 
+  const playDoorLocked = useCallback(() => {
+    triggerSuccessHaptic();
+    if (
+      state.preferences.itemCheckSoundsEnabled &&
+      state.preferences.notificationSound !== 'silent'
+    ) {
+      void playNotificationSound('door-lock');
+    }
+  }, [state.preferences.itemCheckSoundsEnabled, state.preferences.notificationSound]);
+
   const checkAllActiveItems = useCallback((itemIds: string[]) => {
     if (itemIds.length === 0) return;
     triggerSuccessHaptic();
@@ -869,28 +973,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const removePhotoProof = useCallback(async (itemId: string) => {
-    let uriToDelete: string | undefined;
-    setState((prev) => {
-      const existing = prev.active.entries[itemId];
-      if (!existing?.photoUri) return prev;
-      uriToDelete = existing.photoUri;
-      const { photoUri: _removed, ...rest } = existing;
-      return {
-        ...prev,
-        active: {
-          ...prev.active,
-          entries: {
-            ...prev.active.entries,
-            [itemId]: rest,
-          },
-        },
-      };
-    });
-    if (uriToDelete) {
-      await deleteProofPhotos([uriToDelete]);
-    }
-  }, []);
+  const removePhotoProof = useCallback(
+    async (itemId: string) => {
+      const uri = state.active.entries[itemId]?.photoUri;
+      if (!uri) return;
+      setState((prev) => {
+        const existing = prev.active.entries[itemId];
+        if (!existing) return prev;
+        const { photoUri: _removed, ...rest } = existing;
+        return {
+          ...prev,
+          active: { ...prev.active, entries: { ...prev.active.entries, [itemId]: rest } },
+        };
+      });
+      await deleteProofPhotos([uri]);
+    },
+    [state.active.entries]
+  );
 
   const addItem = useCallback(
     (scenarioId: string, item: Omit<ChecklistItem, 'id' | 'enabled'>) => {
@@ -989,64 +1088,49 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const completeDeparture = useCallback((): CheckSession | null => {
-    let created: CheckSession | null = null;
-    const now = new Date();
-    const nowIso = now.toISOString();
+    const nowIso = new Date().toISOString();
+    const items = [...weatherItems, ...activeScenario.items.filter((it) => it.enabled)];
+    const entries = state.active.entries;
 
-    setState((prev) => {
-      const scenario =
-        prev.scenarios.find((s) => s.id === prev.active.scenarioId) ??
-        prev.scenarios[0];
-      const enabledItems = scenario.items.filter((it) => it.enabled);
-      const combinedItems = [...weatherItems, ...enabledItems];
+    const events: CheckEvent[] = items
+      .filter((it) => Boolean(entries[it.id]))
+      .map((it) => ({
+        id: makeId('ev'),
+        itemId: it.id,
+        title: it.title,
+        titleEn: it.titleEn,
+        pastLabel: it.pastLabel,
+        pastLabelEn: it.pastLabelEn,
+        icon: it.icon,
+        isCritical: it.isCritical,
+        checkedAt: entries[it.id].checkedAt,
+        photoUri: entries[it.id].photoUri,
+      }));
+    if (events.length === 0) return null;
 
-      const events: CheckEvent[] = combinedItems
-        .filter((it) => Boolean(prev.active.entries[it.id]))
-        .map((it) => {
-          const entry = prev.active.entries[it.id];
-          return {
-            id: makeId('ev'),
-            itemId: it.id,
-            title: it.title,
-            titleEn: it.titleEn,
-            pastLabel: it.pastLabel,
-            pastLabelEn: it.pastLabelEn,
-            icon: it.icon,
-            isCritical: it.isCritical,
-            checkedAt: entry.checkedAt,
-            photoUri: entry.photoUri,
-          };
-        });
+    const session: CheckSession = {
+      id: makeId('session'),
+      scenarioId: activeScenario.id,
+      scenarioName: activeScenario.name,
+      scenarioNameEn: activeScenario.nameEn,
+      completedAt: nowIso,
+      events,
+      missed: buildMissedChecks(items, entries),
+    };
 
-      if (events.length === 0) return prev;
-
-      const session: CheckSession = {
-        id: makeId('session'),
-        scenarioId: scenario.id,
-        scenarioName: scenario.name,
-        scenarioNameEn: scenario.nameEn,
+    setState((prev) => ({
+      ...prev,
+      sessions: [session, ...prev.sessions],
+      active: {
+        ...prev.active,
+        completedSessionId: session.id,
         completedAt: nowIso,
-        events,
-      };
-      created = session;
-
-      return {
-        ...prev,
-        sessions: [session, ...prev.sessions],
-        active: {
-          ...prev.active,
-          completedSessionId: session.id,
-          completedAt: nowIso,
-          lastActiveDate: formatLocalDateKey(now),
-        },
-      };
-    });
-
-    if (created) {
-      triggerSuccessHaptic();
-    }
-    return created;
-  }, [weatherItems]);
+        lastActiveDate: formatLocalDateKey(),
+      },
+    }));
+    triggerSuccessHaptic();
+    return session;
+  }, [weatherItems, activeScenario, state.active.entries]);
 
   const startNewDeparture = useCallback(() => {
     triggerSelectionHaptic();
@@ -1172,7 +1256,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         msg.body,
         state.preferences.notificationSound
       );
-      void playNotificationSound(state.preferences.notificationSound);
+      // On native the notification itself plays the sound.
+      if (Platform.OS === 'web') {
+        void playNotificationSound(state.preferences.notificationSound);
+      }
       triggerCheckHaptic(true);
 
       setInAppBanner({
@@ -1202,18 +1289,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       state.homeLocation.label ||
       (state.preferences.language === 'en' ? 'My Home' : 'Evim');
 
+    const { started, backgroundGranted } = await startHomeGeofencing(
+      lat,
+      lng,
+      state.homeLocation.radiusMeters
+    );
     setState((prev) => ({
       ...prev,
       homeLocation: {
         ...prev.homeLocation,
         latitude: lat,
         longitude: lng,
-        enabled: true,
+        enabled: started,
       },
     }));
-
-    void startHomeGeofencing(lat, lng, state.homeLocation.radiusMeters);
-    triggerSuccessHaptic();
+    if (started) triggerSuccessHaptic();
 
     // Immediately fetch fresh Open-Meteo weather for the newly saved home location
     void fetchOpenMeteoForecast(lat, lng, homeLabel).then((forecast) => {
@@ -1227,7 +1317,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }));
     });
 
-    return { ok: true };
+    return { ok: started, denied: !started && !backgroundGranted };
   }, [
     state.homeLocation.radiusMeters,
     state.homeLocation.label,
@@ -1249,8 +1339,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           lng = captured.longitude;
         }
 
-        await ensureNotificationPermissions();
-        void startHomeGeofencing(lat, lng, state.homeLocation.radiusMeters);
+        const notificationsGranted = await ensureNotificationPermissions();
+        const { started, backgroundGranted } = notificationsGranted
+          ? await startHomeGeofencing(lat, lng, state.homeLocation.radiusMeters)
+          : { started: false, backgroundGranted: true };
 
         setState((prev) => ({
           ...prev,
@@ -1258,10 +1350,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ...prev.homeLocation,
             latitude: lat,
             longitude: lng,
-            enabled: true,
+            enabled: started,
           },
         }));
-        return { ok: true };
+        return {
+          ok: started,
+          denied: !started && !backgroundGranted,
+          notificationsDenied: !notificationsGranted,
+        };
       }
 
       await stopHomeGeofencing();
@@ -1274,26 +1370,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [state.homeLocation.latitude, state.homeLocation.longitude, state.homeLocation.radiusMeters]
   );
 
-  const setHomeRadius = useCallback((radiusMeters: number) => {
-    triggerSelectionHaptic();
-    setState((prev) => {
-      if (
-        prev.homeLocation.enabled &&
-        prev.homeLocation.latitude != null &&
-        prev.homeLocation.longitude != null
-      ) {
-        void startHomeGeofencing(
-          prev.homeLocation.latitude,
-          prev.homeLocation.longitude,
-          radiusMeters
-        );
-      }
-      return {
+  const setHomeRadius = useCallback(
+    (radiusMeters: number) => {
+      triggerSelectionHaptic();
+      setState((prev) => ({
         ...prev,
         homeLocation: { ...prev.homeLocation, radiusMeters },
-      };
-    });
-  }, []);
+      }));
+      const { enabled, latitude, longitude } = state.homeLocation;
+      if (!enabled || latitude == null || longitude == null) return;
+      void startHomeGeofencing(latitude, longitude, radiusMeters).then(({ started }) => {
+        if (!started) disableHomeRadar();
+      });
+    },
+    [state.homeLocation, disableHomeRadar]
+  );
 
   const simulateGeofenceExit = useCallback(async () => {
     const now = new Date();
@@ -1309,14 +1400,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       copy.body,
       state.preferences.notificationSound
     );
-    void playNotificationSound(state.preferences.notificationSound);
+    if (Platform.OS === 'web') {
+      void playNotificationSound(state.preferences.notificationSound);
+    }
     triggerCheckHaptic(true);
 
     setInAppBanner({
       id: makeId('banner'),
       title: copy.title,
       body: copy.body,
-      kind: decision.kind,
+      kind: decision.kind === 'reassure' ? 'reassure' : 'remind',
     });
 
     setState((prev) => ({
@@ -1417,25 +1510,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
-  const setPhotoRetentionDays = useCallback(async (days: PhotoRetentionDays) => {
-    triggerSelectionHaptic();
-    let expired: string[] = [];
-    setState((prev) => {
-      const { updatedSessions, expiredUris } = pruneExpiredPhotoProofs(
-        prev.sessions,
-        days
-      );
-      expired = expiredUris;
-      return {
+  const setPhotoRetentionDays = useCallback(
+    async (days: PhotoRetentionDays) => {
+      triggerSelectionHaptic();
+      const { expiredUris } = pruneExpiredPhotoProofs(state.sessions, days);
+      setState((prev) => ({
         ...prev,
         preferences: { ...prev.preferences, photoRetentionDays: days },
-        sessions: updatedSessions,
-      };
-    });
-    if (expired.length > 0) {
-      await deleteProofPhotos(expired);
-    }
-  }, []);
+        sessions: pruneExpiredPhotoProofs(prev.sessions, days).updatedSessions,
+      }));
+      await deleteProofPhotos(expiredUris);
+    },
+    [state.sessions]
+  );
 
   const setUserName = useCallback((userName: string) => {
     setState((prev) => ({
@@ -1494,6 +1581,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       deleteScenario,
       toggleItemCheck,
       checkAllActiveItems,
+      playDoorLocked,
       attachPhotoProof,
       removePhotoProof,
       addItem,
@@ -1554,6 +1642,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       deleteScenario,
       toggleItemCheck,
       checkAllActiveItems,
+      playDoorLocked,
       attachPhotoProof,
       removePhotoProof,
       addItem,

@@ -4,10 +4,9 @@ import * as TaskManager from 'expo-task-manager';
 import {
   buildGeofenceNotificationCopy,
   evaluateGeofenceExit,
-  resetActiveDeparture,
 } from '../domain/logic';
 import { sendImmediateLocalNotification } from './notifications';
-import { loadAppState, saveAppState } from './storage';
+import { loadAppState, recordGeofenceEvent } from './storage';
 
 export const HOME_GEOFENCE_TASK = 'EMIN_MISIN_HOME_GEOFENCE_TASK';
 
@@ -22,7 +21,7 @@ if (Platform.OS !== 'web' && !TaskManager.isTaskDefined(HOME_GEOFENCE_TASK)) {
     if (error || !data) return;
     const { eventType } = data as GeofenceTaskData;
 
-    const state = await loadAppState();
+    const { state } = await loadAppState();
     if (!state.homeLocation.enabled) return;
 
     const now = new Date();
@@ -35,25 +34,19 @@ if (Platform.OS !== 'web' && !TaskManager.isTaskDefined(HOME_GEOFENCE_TASK)) {
         state.preferences.language,
         state.preferences.notificationTone
       );
-      await sendImmediateLocalNotification(copy.title, copy.body);
+      await sendImmediateLocalNotification(
+        copy.title,
+        copy.body,
+        state.preferences.notificationSound
+      );
 
-      state.homeLocation.lastEvent = {
+      await recordGeofenceEvent({
         type: 'exit',
         at: nowIso,
         outcome: decision.kind === 'reassure' ? 'reassured' : 'reminded',
-      };
-      await saveAppState(state);
+      });
     } else if (eventType === Location.GeofencingEventType.Enter) {
-      // Returned home: reset completed departure summary cleanly while keeping full History
-      if (state.active.completedSessionId) {
-        state.active = resetActiveDeparture(state.active, state.active.scenarioId, now);
-      }
-      state.homeLocation.lastEvent = {
-        type: 'enter',
-        at: nowIso,
-        outcome: 'reset',
-      };
-      await saveAppState(state);
+      await recordGeofenceEvent({ type: 'enter', at: nowIso, outcome: 'reset' });
     }
   });
 }
@@ -65,7 +58,6 @@ export async function captureCurrentHomeCoordinates(): Promise<{
   denied?: boolean;
 }> {
   if (Platform.OS === 'web') {
-    // Allow instant testing on web (Istanbul sample coordinates if browser geolocation denied/unavailable)
     if (typeof navigator !== 'undefined' && navigator.geolocation) {
       return new Promise((resolve) => {
         navigator.geolocation.getCurrentPosition(
@@ -75,17 +67,12 @@ export async function captureCurrentHomeCoordinates(): Promise<{
               latitude: Number(pos.coords.latitude.toFixed(5)),
               longitude: Number(pos.coords.longitude.toFixed(5)),
             }),
-          () =>
-            resolve({
-              ok: true,
-              latitude: 41.0082,
-              longitude: 28.9784,
-            }),
+          (err) => resolve({ ok: false, denied: err.code === err.PERMISSION_DENIED }),
           { timeout: 4000 }
         );
       });
     }
-    return { ok: true, latitude: 41.0082, longitude: 28.9784 };
+    return { ok: false, denied: false };
   }
 
   try {
@@ -151,5 +138,16 @@ export async function stopHomeGeofencing(): Promise<void> {
     }
   } catch {
     // Safe no-op
+  }
+}
+
+/** Whether the OS is really monitoring the home zone right now. */
+export async function isHomeGeofencingActive(): Promise<boolean> {
+  if (Platform.OS === 'web') return true;
+  try {
+    const bg = await Location.getBackgroundPermissionsAsync();
+    return bg.granted && (await Location.hasStartedGeofencingAsync(HOME_GEOFENCE_TASK));
+  } catch {
+    return false;
   }
 }

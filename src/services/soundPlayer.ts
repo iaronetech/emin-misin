@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { getSoundPreset } from '../domain/soundCatalog';
+import { playNativeSound } from './nativeSounds';
 import type { NotificationSoundId } from '../types/models';
 
 type WebAudioContextCtor = typeof AudioContext;
@@ -99,7 +100,7 @@ function playWebAudioFallback(soundId: NotificationSoundId): boolean {
 /**
  * Plays a notification or item-check sound effect immediately.
  * On Web, plays the studio-generated WAV file in /sounds/*.wav (with Web Audio fallback).
- * On iOS/Android, bundled WAV files are played natively by expo-notifications.
+ * On iOS/Android, plays the bundled WAV through expo-audio.
  */
 export async function playNotificationSound(
   soundId: NotificationSoundId
@@ -124,6 +125,5 @@ export async function playNotificationSound(
     }
   }
 
-  // Native mobile builds play bundled custom WAV files natively via expo-notifications
-  return true;
+  return playNativeSound(preset.id);
 }

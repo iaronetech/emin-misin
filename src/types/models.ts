@@ -160,6 +160,13 @@ export interface CheckEvent {
   photoUri?: string;
 }
 
+export interface MissedCheck {
+  itemId: string;
+  title: string;
+  titleEn?: string;
+  isCritical: boolean;
+}
+
 export interface CheckSession {
   id: string;
   scenarioId: string;
@@ -167,6 +174,8 @@ export interface CheckSession {
   scenarioNameEn?: string;
   completedAt: string; // ISO timestamp
   events: CheckEvent[];
+  /** Items left unchecked when saved. Undefined on records from older versions (unknown). */
+  missed?: MissedCheck[];
 }
 
 export interface RoutineReminder {

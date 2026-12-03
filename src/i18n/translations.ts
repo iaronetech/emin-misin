@@ -58,6 +58,18 @@ export interface Translations {
     cameraDeniedBody: string;
     editItem: string;
     checkAll: string;
+    missingTitle: string;
+    missingBody: string;
+    missingBack: string;
+    missingSave: string;
+    partialTitle: string;
+    partialBody: (time: string, done: number, missed: string) => string;
+    missedLabel: (missed: string) => string;
+    photoFailedTitle: string;
+    photoFailedBody: string;
+    storageErrorTitle: string;
+    storageRecovered: string;
+    storageUnreadable: string;
     doneEditing: string;
   };
   celebration: {
@@ -107,6 +119,9 @@ export interface Translations {
     outcomeReassured: string;
     outcomeReset: string;
     locationDeniedTitle: string;
+    locationFailedBody: string;
+    radarOffTitle: string;
+    radarOffBody: string;
     locationDeniedBody: string;
     routinesTitle: string;
     routinesDesc: string;
@@ -307,7 +322,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       back: 'Geri',
       skip: 'Atla',
       startUsing: 'Başlayalım',
-      privacyNote: 'Tüm verilerin yalnızca cihazında saklanır.',
+      privacyNote:
+        'Kayıtların ve fotoğrafların cihazında saklanır. Hava durumu için yalnızca yaklaşık konum gönderilir.',
     },
     home: {
       greetingNamed: (name) => `Merhaba ${name}, çıkmadan emin olalım`,
@@ -347,7 +363,21 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       cameraDeniedBody:
         'Fotoğraf kanıtı çekmek için cihaz ayarlarından kamera erişimine izin vermen gerekiyor.',
       editItem: 'Düzenle',
-      checkAll: 'Hepsini onayla',
+      checkAll: 'Kritik olmayanları onayla',
+      missingTitle: 'Eksik kontrol var',
+      missingBody: 'Şunları henüz işaretlemedin:',
+      missingBack: 'Listeye dön',
+      missingSave: 'Eksik olarak kaydet',
+      partialTitle: 'Eksikle kaydedildi.',
+      partialBody: (time, done, missed) =>
+        `Saat ${time} itibarıyla ${done} madde işaretlendi. İşaretlenmeyenler: ${missed}`,
+      missedLabel: (missed) => `İşaretlenmedi: ${missed}`,
+      photoFailedTitle: 'Fotoğraf kaydedilemedi',
+      photoFailedBody: 'Fotoğraf saklanamadı. Lütfen tekrar dene.',
+      storageErrorTitle: 'Kayıtların okunamadı',
+      storageRecovered: 'Eski kaydın ayrıca yedeklendi; uygulama boş listeyle başladı.',
+      storageUnreadable:
+        'Eski kaydın korunuyor; bu oturumdaki değişiklikler kaydedilmeyecek. Uygulamayı yeniden aç.',
       doneEditing: 'Bitti',
     },
     celebration: {
@@ -355,7 +385,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       title: 'Harika!',
       subtitleCalm: 'Emin adımlarla harika bir güne. Şüphe edersen geçmişin her zaman burada.',
       subtitleFriendly: 'Hepsi tamam! Şimdi kafan rahat şekilde kapıdan çıkabilirsin.',
-      subtitleTroll: 'Anne onayı alındı! Kapı, ocak tamam; artık yolda "acaba?" demek yasak.',
+      subtitleTroll: 'Anne onayı alındı! Listendeki her şey tamam; artık yolda "acaba?" demek yasak.',
       itemsConfirmed: (count) => `${count} kontrol saat damgasıyla kaydedildi`,
       cta: 'Yola çık!',
       footer: 'İyi bir gün seni bekliyor ♡',
@@ -401,6 +431,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       outcomeReassured: 'İç rahatlatma onayı gönderildi',
       outcomeReset: 'Liste yeni çıkışa sıfırlandı',
       locationDeniedTitle: 'Konum izni gerekli',
+      locationFailedBody: 'Konum takibi başlatılamadı. Konum servislerini kontrol edip tekrar dene.',
+      radarOffTitle: 'Ev Radarı kapalı',
+      radarOffBody: 'Konum takibi çalışmıyor. Arka plan konum iznini verip radarı yeniden aç.',
       locationDeniedBody:
         'Ev konumunu belirlemek ve evden ayrıldığında hatırlatma göndermek için konum iznine ihtiyacımız var.',
       routinesTitle: 'Saatlik Hatırlatma Rutinleri',
@@ -611,7 +644,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       back: 'Back',
       skip: 'Skip',
       startUsing: "Let's begin",
-      privacyNote: 'All your data stays private on this device.',
+      privacyNote:
+        'Records and photos stay on this device. Only an approximate location is sent for weather.',
     },
     home: {
       greetingNamed: (name) => `Hi ${name}, ready to head out?`,
@@ -651,7 +685,21 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       cameraDeniedBody:
         'Please enable camera access in device settings to capture optional photo proofs.',
       editItem: 'Edit',
-      checkAll: 'Check all',
+      checkAll: 'Check non-critical',
+      missingTitle: 'Some checks are missing',
+      missingBody: 'You have not checked these yet:',
+      missingBack: 'Back to list',
+      missingSave: 'Save as incomplete',
+      partialTitle: 'Saved with gaps.',
+      partialBody: (time, done, missed) =>
+        `${done} checked as of ${time}. Not checked: ${missed}`,
+      missedLabel: (missed) => `Not checked: ${missed}`,
+      photoFailedTitle: 'Photo was not saved',
+      photoFailedBody: 'The photo could not be stored. Please try again.',
+      storageErrorTitle: 'Your records could not be read',
+      storageRecovered: 'The old record was backed up; the app started with an empty list.',
+      storageUnreadable:
+        'The old record is kept; changes in this session will not be saved. Please reopen the app.',
       doneEditing: 'Done',
     },
     celebration: {
@@ -659,7 +707,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       title: 'Awesome!',
       subtitleCalm: 'Step out with confidence. Your timestamped history is always right here.',
       subtitleFriendly: 'All locked down! Head out and enjoy your day worry-free.',
-      subtitleTroll: 'Mom-approved! Locks and stove confirmed — zero worrying allowed on the road.',
+      subtitleTroll: 'Mom-approved! Everything on your list is checked — zero worrying allowed on the road.',
       itemsConfirmed: (count) => `${count} checks saved with timestamps`,
       cta: 'Head out!',
       footer: 'A great day is waiting for you ♡',
@@ -705,6 +753,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       outcomeReassured: 'Reassurance sent',
       outcomeReset: 'Checklist reset for next departure',
       locationDeniedTitle: 'Location permission needed',
+      locationFailedBody: 'Location monitoring could not start. Check location services and try again.',
+      radarOffTitle: 'Home Radar is off',
+      radarOffBody: 'Location monitoring is not running. Allow background location and turn the radar on again.',
       locationDeniedBody:
         'We need location access to save your home zone and remind you when you leave.',
       routinesTitle: 'Scheduled Routines',

@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  applyGeofenceEvents,
+  buildMissedChecks,
   buildGeofenceNotificationCopy,
   computePeaceStats,
+  doorOpenness,
   evaluateGeofenceExit,
   extractRecentProofPhotos,
   formatLocalDateKey,
@@ -15,7 +18,9 @@ import {
   buildSimulatedWeatherForecast,
   deriveWeatherSuggestions,
   getWeatherCompactHint,
+  isForecastForDay,
 } from '../src/domain/weatherLogic.ts';
+import { createInitialState } from '../src/domain/defaults.ts';
 import { buildWidgetSnapshot } from '../src/domain/widgetLogic.ts';
 import {
   BUILT_IN_OPTIONAL_CATALOG,
@@ -50,6 +55,7 @@ function makeSession(
     scenarioName: 'Günlük Çıkış',
     scenarioNameEn: 'Daily Departure',
     completedAt,
+    missed: [],
     events: [
       {
         id: `${id}_ev1`,
@@ -467,3 +473,81 @@ test('notification sound catalog maps door, keys, pets, and rain to distinct sou
   );
 });
 
+test('incomplete departures are never reassured', () => {
+  const now = new Date('2026-11-28T09:00:00.000Z');
+  const session = makeSession('p', '2026-11-28T08:58:00.000Z');
+  session.missed = buildMissedChecks(sampleScenario.items, {
+    'stove-off': { itemId: 'stove-off', checkedAt: now.toISOString() },
+  });
+  for (const lang of ['tr', 'en'] as const) {
+    for (const tone of ['calm', 'friendly', 'troll'] as const) {
+      const decision = evaluateGeofenceExit([session], now);
+      assert.equal(decision.kind, 'partial');
+      const copy = buildGeofenceNotificationCopy(decision, lang, tone);
+      assert.match(copy.body, lang === 'tr' ? /Kapıyı kilitledin mi/ : /lock the door/);
+      assert.doesNotMatch(copy.body, /hepsi|all /i);
+    }
+  }
+  const snapshot = buildWidgetSnapshot({
+    activeScenario: sampleScenario,
+    active: {
+      scenarioId: sampleScenario.id,
+      entries: {},
+      completedSessionId: session.id,
+      completedAt: session.completedAt,
+      lastActiveDate: formatLocalDateKey(now),
+    },
+    completedSession: session,
+    weatherItems: [],
+    weatherForecast: null,
+    showWeatherHint: false,
+    language: 'tr',
+    darkTheme: false,
+    now,
+  });
+  assert.notEqual(snapshot.status, 'checked');
+  assert.doesNotMatch(snapshot.headline, /✓/);
+
+  // Old records do not know what was missed; bedtime checks are not departures
+  assert.equal(evaluateGeofenceExit([{ ...session, missed: undefined }], now).kind, 'remind');
+  assert.equal(
+    evaluateGeofenceExit([{ ...session, missed: [], scenarioId: 'before-bed' }], now).kind,
+    'remind'
+  );
+});
+
+test('background geofence events merge without losing newer state', () => {
+  const base = createInitialState('tr');
+  const session = makeSession('g', '2026-11-28T08:00:00.000Z');
+  const state = {
+    ...base,
+    sessions: [session],
+    active: { ...base.active, completedSessionId: 'g', completedAt: session.completedAt },
+  };
+  const enter = (at: string) => [{ type: 'enter' as const, at, outcome: 'reset' as const }];
+
+  const reset = applyGeofenceEvents(state, enter('2026-11-28T17:00:00.000Z'));
+  assert.equal(reset.active.completedSessionId, null);
+  assert.equal(reset.sessions.length, 1);
+
+  const stale = applyGeofenceEvents(state, enter('2026-11-28T07:00:00.000Z'));
+  assert.equal(stale.active.completedSessionId, 'g');
+});
+
+test('a forecast is only valid on the day it was fetched', () => {
+  const snapshot = buildSimulatedWeatherForecast('rain');
+  const day = new Date(snapshot.fetchedAt);
+  assert.equal(isForecastForDay(snapshot, day), true);
+  day.setDate(day.getDate() + 1);
+  assert.equal(isForecastForDay(snapshot, day), false);
+});
+
+test('the door closes step by step and shuts only when everything is checked', () => {
+  assert.equal(doorOpenness(0, 0), 1);
+  assert.equal(doorOpenness(0, 8), 1);
+  for (let n = 1; n < 8; n += 1) {
+    assert.ok(doorOpenness(n, 8) < doorOpenness(n - 1, 8));
+    assert.ok(doorOpenness(n, 8) > 0.2);
+  }
+  assert.equal(doorOpenness(8, 8), 0);
+});

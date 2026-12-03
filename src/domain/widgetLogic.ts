@@ -49,7 +49,32 @@ export function buildWidgetSnapshot({
   if (completedSession) {
     const completedTime = formatTimeHHMM(completedSession.completedAt);
     const done = completedSession.events.length;
-    const total = Math.max(done, allActiveItems.length);
+    const missedCount = completedSession.missed?.length;
+    const total =
+      missedCount === undefined
+        ? Math.max(done, allActiveItems.length)
+        : done + missedCount;
+
+    if (missedCount) {
+      const en = language === 'en';
+      const left = en ? `${missedCount} not checked` : `${missedCount} madde işaretlenmedi`;
+      return {
+        status: 'in_progress',
+        appName,
+        scenarioName,
+        checkedCount: done,
+        totalCount: total,
+        completedTime,
+        headline: en ? 'Some checks missing' : 'Eksik kontrol var',
+        subline: `${completedTime} • ${done}/${total} • ${left}`,
+        lockScreenCompact: `${completedTime} • ${done}/${total}`,
+        lockScreenDetail: `${done}/${total} • ${left}`,
+        weatherHint,
+        updatedAt: now.toISOString(),
+        language,
+        darkTheme,
+      };
+    }
 
     if (language === 'en') {
       return {

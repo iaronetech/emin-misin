@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { getSoundPreset } from '../domain/soundCatalog';
+import { isForecastForDay } from '../domain/weatherLogic';
 import {
   computeNextInactiveTriggerDate,
   pickTrollNotification,
@@ -193,8 +194,13 @@ export async function syncRoutineNotifications(
 
     // Schedule the smart "didn't check in today + weather" Mom-proverb / Troll alert
     if (nextTrollDate) {
-      const context = resolveTrollWeatherContext(forecast);
-      const trollMsg = pickTrollNotification(context, language, forecast);
+      // Today's real forecast must not be presented as tomorrow's weather.
+      const usable =
+        forecast && !forecast.isSimulated && isForecastForDay(forecast, nextTrollDate)
+          ? forecast
+          : null;
+      const context = resolveTrollWeatherContext(usable);
+      const trollMsg = pickTrollNotification(context, language, usable);
       await Notifications.scheduleNotificationAsync({
         content: {
           title: trollMsg.title,
@@ -230,7 +236,7 @@ export async function sendImmediateLocalNotification(
 
     await Notifications.scheduleNotificationAsync({
       content: { title, body, sound: preset.fileName ?? false },
-      trigger: null,
+      trigger: Platform.OS === 'android' ? { channelId: preset.channelId } : null,
     });
   } catch {
     // Safe no-op

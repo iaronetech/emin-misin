@@ -17,6 +17,7 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BrandLogo } from '../../src/components/BrandLogo';
 import { CelebrationModal } from '../../src/components/CelebrationModal';
+import { MissingChecksModal } from '../../src/components/MissingChecksModal';
 import { ChecklistItemCard } from '../../src/components/ChecklistItemCard';
 import { EmeraldHeroCard } from '../../src/components/EmeraldHeroCard';
 import { ItemEditorModal } from '../../src/components/ItemEditorModal';
@@ -25,7 +26,10 @@ import { PhotoViewerModal } from '../../src/components/PhotoViewerModal';
 import { ScenarioModal } from '../../src/components/ScenarioModal';
 import { DEFAULT_SCENARIOS, formatLocalDateKey } from '../../src/domain/defaults';
 import {
+  buildMissedChecks,
+  formatMissedTitles,
   formatTimeHHMM,
+  isSessionComplete,
   getLocalizedItemTitle,
   getLocalizedPastLabel,
   getLocalizedScenarioName,
@@ -59,6 +63,7 @@ export default function HomeScreen() {
     selectScenario,
     toggleItemCheck,
     checkAllActiveItems,
+    playDoorLocked,
     attachPhotoProof,
     removePhotoProof,
     addItem,
@@ -80,6 +85,7 @@ export default function HomeScreen() {
   const [itemEditorOpen, setItemEditorOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<ChecklistItem | null>(null);
   const [celebrationCount, setCelebrationCount] = useState<number | null>(null);
+  const [missingPromptOpen, setMissingPromptOpen] = useState(false);
   const [photoSheetItem, setPhotoSheetItem] = useState<ChecklistItem | null>(null);
   const [viewingPhoto, setViewingPhoto] = useState<{
     uri: string;
@@ -110,8 +116,22 @@ export default function HomeScreen() {
     state.weather.dismissedDateKey === formatLocalDateKey() &&
     state.weather.dismissedItemIds.length > 0;
 
+  const sessionComplete = completedSession ? isSessionComplete(completedSession) : false;
   const totalCount = allChecklistItems.length;
   const allChecked = totalCount > 0 && checkedCount === totalCount;
+
+  const bulkIds = allChecklistItems
+    .filter((i) => !i.isCritical && !state.active.entries[i.id])
+    .map((i) => i.id);
+
+  const savePhoto = async (itemId: string, uri: string) => {
+    try {
+      await attachPhotoProof(itemId, uri);
+    } catch {
+      if (Platform.OS === 'web') window.alert(t.home.photoFailedBody);
+      else Alert.alert(t.home.photoFailedTitle, t.home.photoFailedBody);
+    }
+  };
 
   const handleCapturePhoto = async (item: ChecklistItem, mode: 'camera' | 'library') => {
     setPhotoSheetItem(null);
@@ -128,7 +148,7 @@ export default function HomeScreen() {
           quality: 0.7,
         });
         if (!res.canceled && res.assets[0]?.uri) {
-          await attachPhotoProof(item.id, res.assets[0].uri);
+          await savePhoto(item.id, res.assets[0].uri);
         }
         return;
       }
@@ -145,7 +165,7 @@ export default function HomeScreen() {
         quality: 0.7,
       });
       if (!res.canceled && res.assets[0]?.uri) {
-        await attachPhotoProof(item.id, res.assets[0].uri);
+        await savePhoto(item.id, res.assets[0].uri);
       }
     } catch {
       // User dismissed or camera unavailable
@@ -161,9 +181,16 @@ export default function HomeScreen() {
     }
   };
 
-  const handleCompleteDeparture = () => {
+  const missing = buildMissedChecks(allChecklistItems, state.active.entries);
+
+  const handleCompleteDeparture = (allowPartial = false) => {
+    if (missing.length > 0 && !allowPartial) {
+      setMissingPromptOpen(true);
+      return;
+    }
+    setMissingPromptOpen(false);
     const session = completeDeparture();
-    if (session) {
+    if (session && isSessionComplete(session)) {
       setCelebrationCount(session.events.length);
     }
   };
@@ -343,12 +370,28 @@ export default function HomeScreen() {
               ]}
             >
               <View style={styles.peaceTopRow}>
-                <View style={[styles.peaceBadge, { backgroundColor: palette.successSoft }]}>
-                  <Ionicons name="checkmark-circle" size={16} color={palette.success} />
+                <View
+                  style={[
+                    styles.peaceBadge,
+                    {
+                      backgroundColor: sessionComplete
+                        ? palette.successSoft
+                        : palette.surfaceMuted,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name={sessionComplete ? 'checkmark-circle' : 'alert-circle-outline'}
+                    size={16}
+                    color={sessionComplete ? palette.success : palette.textSecondary}
+                  />
                   <Text
                     style={[
                       styles.peaceBadgeText,
-                      { color: palette.success, fontFamily: FONTS.bold },
+                      {
+                        color: sessionComplete ? palette.success : palette.textSecondary,
+                        fontFamily: FONTS.bold,
+                      },
                     ]}
                   >
                     {formatTimeHHMM(completedSession.completedAt)}
@@ -370,7 +413,7 @@ export default function HomeScreen() {
                   { color: palette.primary, fontFamily: FONTS.display },
                 ]}
               >
-                {t.home.peaceTitle}
+                {sessionComplete ? t.home.peaceTitle : t.home.partialTitle}
               </Text>
               <Text
                 style={[
@@ -378,7 +421,13 @@ export default function HomeScreen() {
                   { color: palette.textSecondary, fontFamily: FONTS.regular },
                 ]}
               >
-                {tone === 'troll'
+                {!sessionComplete
+                  ? t.home.partialBody(
+                      formatTimeHHMM(completedSession.completedAt),
+                      completedSession.events.length,
+                      formatMissedTitles(completedSession, lang) || '—'
+                    )
+                  : tone === 'troll'
                   ? t.home.peaceSubtitleTroll(
                       formatTimeHHMM(completedSession.completedAt),
                       completedSession.events.length
@@ -455,7 +504,7 @@ export default function HomeScreen() {
                   { color: palette.textMuted, fontFamily: FONTS.display },
                 ]}
               >
-                {t.home.peaceQuote}
+                {sessionComplete ? t.home.peaceQuote : ''}
               </Text>
 
               <View style={styles.peaceActions}>
@@ -521,6 +570,9 @@ export default function HomeScreen() {
                 checkedCount={checkedCount}
                 totalCount={totalCount}
                 allChecked={allChecked}
+                progressLabel={t.home.progressLabel(checkedCount, totalCount)}
+                onLocked={playDoorLocked}
+                canCheckAll={bulkIds.length > 0}
                 customizeLabel={t.optionalChecks.buttonLabel}
                 addLabel={t.home.addItem}
                 checkAllLabel={t.home.checkAll}
@@ -530,7 +582,7 @@ export default function HomeScreen() {
                   setItemEditorOpen(true);
                 }}
                 onCheckAll={() =>
-                  checkAllActiveItems(allChecklistItems.map((i) => i.id))
+                  checkAllActiveItems(bulkIds)
                 }
               />
 
@@ -594,7 +646,11 @@ export default function HomeScreen() {
                         canMoveDown={
                           baseIdx >= 0 && baseIdx < visibleBaseItems.length - 1
                         }
-                        smartTagLabel={lang === 'en' ? 'Weather' : 'Hava'}
+                        smartTagLabel={`${lang === 'en' ? 'Weather' : 'Hava'}${
+                          state.homeLocation.latitude == null && forecast
+                            ? ` · ${forecast.locationLabel}`
+                            : ''
+                        }`}
                         addPhotoLabel={t.home.addPhoto}
                         dismissLabel={t.weather.dismissSuggestion}
                         onToggle={() => toggleItemCheck(item.id)}
@@ -634,7 +690,7 @@ export default function HomeScreen() {
             ]}
           >
             <Pressable
-              onPress={handleCompleteDeparture}
+              onPress={() => handleCompleteDeparture()}
               disabled={checkedCount === 0}
               style={({ pressed }) => [
                 styles.readyBtn,
@@ -807,6 +863,13 @@ export default function HomeScreen() {
           </View>
         </Pressable>
       </Modal>
+
+      <MissingChecksModal
+        visible={missingPromptOpen}
+        missed={missing}
+        onBack={() => setMissingPromptOpen(false)}
+        onSave={() => handleCompleteDeparture(true)}
+      />
 
       <CelebrationModal
         visible={celebrationCount !== null}

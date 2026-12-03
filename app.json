@@ -55,7 +55,8 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "İsteğe bağlı fotoğraf kanıtı çekmek için kamera erişimine izin verin."
+          "cameraPermission": "İsteğe bağlı fotoğraf kanıtı çekmek için kamera erişimine izin verin.",
+          "microphonePermission": false
         }
       ],
       [
@@ -102,6 +103,14 @@
               }
             }
           ]
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
         }
       ]
     ]

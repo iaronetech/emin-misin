@@ -1,0 +1,44 @@
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
+import type { NotificationSoundId } from '../types/models';
+
+const SOURCES: Partial<Record<NotificationSoundId, number>> = {
+  'door-lock': require('../../assets/sounds/door_lock.wav'),
+  'cat-meow': require('../../assets/sounds/cat_meow.wav'),
+  'keys-jingle': require('../../assets/sounds/keys_jingle.wav'),
+  'door-knock': require('../../assets/sounds/door_knock.wav'),
+  'rain-drop': require('../../assets/sounds/rain_drop.wav'),
+  'soft-chime': require('../../assets/sounds/soft_chime.wav'),
+};
+
+const players = new Map<NotificationSoundId, AudioPlayer>();
+let modeReady: Promise<void> | null = null;
+
+/** Short effects: respect the silent switch and never interrupt the user's music. */
+export async function playNativeSound(soundId: NotificationSoundId): Promise<boolean> {
+  const source = SOURCES[soundId];
+  if (source === undefined) return false;
+  try {
+    modeReady ??= setAudioModeAsync({
+      playsInSilentMode: false,
+      interruptionMode: 'mixWithOthers',
+      shouldPlayInBackground: false,
+    }).catch((error) => {
+      modeReady = null;
+      throw error;
+    });
+    await modeReady;
+
+    const existing = players.get(soundId);
+    const player = existing ?? createAudioPlayer(source);
+    if (existing) {
+      await existing.seekTo(0);
+    } else {
+      players.set(soundId, player);
+    }
+    player.volume = 0.85;
+    player.play();
+    return true;
+  } catch {
+    return false;
+  }
+}

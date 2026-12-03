@@ -11,7 +11,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PhotoViewerModal } from '../../src/components/PhotoViewerModal';
 import {
+  formatMissedTitles,
   formatTimeHHMM,
+  isSessionComplete,
   getLocalizedPastLabel,
   getLocalizedScenarioName,
   groupSessionsByDay,
@@ -237,9 +239,17 @@ export default function HistoryScreen() {
                             >
                               <View style={styles.sessionTitleRow}>
                                 <Ionicons
-                                  name="checkmark-done-circle"
+                                  name={
+                                    isSessionComplete(session)
+                                      ? 'checkmark-done-circle'
+                                      : 'alert-circle-outline'
+                                  }
                                   size={18}
-                                  color={palette.success}
+                                  color={
+                                    isSessionComplete(session)
+                                      ? palette.success
+                                      : palette.textMuted
+                                  }
                                 />
                                 <Text
                                   style={[
@@ -261,6 +271,18 @@ export default function HistoryScreen() {
                                 )}
                               </Text>
                             </View>
+                            {session.missed?.length ? (
+                              <Text
+                                style={{
+                                  color: palette.textSecondary,
+                                  fontFamily: FONTS.semibold,
+                                  fontSize: 13,
+                                  paddingVertical: 8,
+                                }}
+                              >
+                                {t.home.missedLabel(formatMissedTitles(session, lang))}
+                              </Text>
+                            ) : null}
 
                             <View style={styles.eventsList}>
                               {session.events.map((ev) => {

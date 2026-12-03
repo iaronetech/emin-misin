@@ -1,9 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Localization from 'expo-localization';
 import { createInitialState } from '../domain/defaults';
+import type { PendingGeofenceEvent } from '../domain/logic';
 import type { AppPersistedState, Language } from '../types/models';
+import { createProofUriResolver } from './photoStorage';
 
 export const STORAGE_KEY = '@emin_misin/app_state_v1';
+const CORRUPT_BACKUP_KEY = '@emin_misin/app_state_corrupt';
+const GEOFENCE_EVENTS_KEY = '@emin_misin/geofence_events_v1';
 
 export function detectDeviceLanguage(): Language {
   try {
@@ -17,14 +21,27 @@ export function detectDeviceLanguage(): Language {
   }
 }
 
-export async function loadAppState(): Promise<AppPersistedState> {
+export interface LoadResult {
+  state: AppPersistedState;
+  /** recovered: damaged record was backed up; unreadable: must not be overwritten. */
+  status: 'ok' | 'new' | 'recovered' | 'unreadable';
+  /** Unreferenced photos may be removed only when the whole history is known. */
+  canSweepPhotos: boolean;
+}
+
+export async function loadAppState(): Promise<LoadResult> {
   const detectedLang = detectDeviceLanguage();
   const fallback = createInitialState(detectedLang);
 
+  let raw: string | null = null;
   try {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
-    if (!raw) return fallback;
+    raw = await AsyncStorage.getItem(STORAGE_KEY);
+  } catch {
+    return { state: fallback, status: 'unreadable', canSweepPhotos: false };
+  }
+  if (!raw) return { state: fallback, status: 'new', canSweepPhotos: false };
 
+  try {
     const parsed = JSON.parse(raw) as Partial<AppPersistedState>;
     const merged: AppPersistedState = {
       version: 1,
@@ -76,16 +93,99 @@ export async function loadAppState(): Promise<AppPersistedState> {
       merged.active.scenarioId = merged.scenarios[0].id;
     }
 
-    return merged;
+    const resolveUri = await createProofUriResolver();
+    merged.sessions = merged.sessions.map((s) => ({
+      ...s,
+      events: s.events.map((e) =>
+        e.photoUri ? { ...e, photoUri: resolveUri(e.photoUri) } : e
+      ),
+    }));
+    merged.active.entries = Object.fromEntries(
+      Object.entries(merged.active.entries).map(([id, e]) => [
+        id,
+        e.photoUri ? { ...e, photoUri: resolveUri(e.photoUri) } : e,
+      ])
+    );
+
+    const backup = await AsyncStorage.getItem(CORRUPT_BACKUP_KEY);
+    return { state: merged, status: 'ok', canSweepPhotos: backup === null };
   } catch {
-    return fallback;
+    try {
+      // Keep the first damaged copy; never replace it with a later one.
+      const existing = await AsyncStorage.getItem(CORRUPT_BACKUP_KEY);
+      const key =
+        existing === null || existing === raw
+          ? CORRUPT_BACKUP_KEY
+          : `${CORRUPT_BACKUP_KEY}_${Date.now()}`;
+      await AsyncStorage.setItem(key, raw);
+      return { state: fallback, status: 'recovered', canSweepPhotos: false };
+    } catch {
+      return { state: fallback, status: 'unreadable', canSweepPhotos: false };
+    }
   }
 }
 
-export async function saveAppState(state: AppPersistedState): Promise<void> {
+let saveQueue: Promise<void> = Promise.resolve();
+
+/** Writes run in call order so that an older state can never land last. */
+export function saveAppState(state: AppPersistedState): Promise<void> {
+  saveQueue = saveQueue.then(async () => {
+    try {
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // Storage quota or unavailable in restricted browser context; fail gracefully
+    }
+  });
+  return saveQueue;
+}
+
+// The background task never writes the app state itself: it queues events here and
+// the running app merges them, so neither side can overwrite the other.
+let eventQueue: Promise<unknown> = Promise.resolve();
+const eventListeners = new Set<() => void>();
+
+function enqueue<T>(job: () => Promise<T>): Promise<T> {
+  const run = eventQueue.then(job);
+  eventQueue = run.catch(() => undefined);
+  return run;
+}
+
+async function readEvents(): Promise<PendingGeofenceEvent[]> {
   try {
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const list: unknown = JSON.parse(
+      (await AsyncStorage.getItem(GEOFENCE_EVENTS_KEY)) ?? '[]'
+    );
+    return Array.isArray(list) ? list : [];
   } catch {
-    // Storage quota or unavailable in restricted browser context; fail gracefully
+    return [];
   }
+}
+
+export async function recordGeofenceEvent(event: PendingGeofenceEvent): Promise<void> {
+  await enqueue(async () => {
+    const events = [...(await readEvents()), event].slice(-20);
+    await AsyncStorage.setItem(GEOFENCE_EVENTS_KEY, JSON.stringify(events));
+  });
+  eventListeners.forEach((fn) => fn());
+}
+
+export function takeGeofenceEvents(): Promise<PendingGeofenceEvent[]> {
+  return enqueue(async () => {
+    const events = await readEvents();
+    if (events.length > 0) {
+      try {
+        await AsyncStorage.removeItem(GEOFENCE_EVENTS_KEY);
+      } catch {
+        // Merging the same event twice is harmless
+      }
+    }
+    return events;
+  });
+}
+
+export function onGeofenceEvent(listener: () => void): () => void {
+  eventListeners.add(listener);
+  return () => {
+    eventListeners.delete(listener);
+  };
 }

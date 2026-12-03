@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { cardShadow, FONTS, RADII, type ThemePalette } from '../theme/tokens';
-import { ProgressRing } from './ProgressRing';
+import { ClosingDoor } from './ClosingDoor';
 
 interface EmeraldHeroCardProps {
   palette: ThemePalette;
@@ -12,17 +12,20 @@ interface EmeraldHeroCardProps {
   checkedCount: number;
   totalCount: number;
   allChecked: boolean;
+  canCheckAll: boolean;
+  progressLabel: string;
   customizeLabel: string;
   addLabel: string;
   checkAllLabel: string;
   onCustomize: () => void;
   onAddItem: () => void;
   onCheckAll: () => void;
+  onLocked: () => void;
 }
 
 /**
  * Sculptural deep-emerald gradient hero card echoing the sunlit doorway arch
- * aesthetic of the "Emin misin?" brand, paired with a luminous progress ring.
+ * aesthetic of the "Emin misin?" brand, paired with a door that closes as checks are done.
  */
 export function EmeraldHeroCard({
   palette,
@@ -31,14 +34,16 @@ export function EmeraldHeroCard({
   checkedCount,
   totalCount,
   allChecked,
+  canCheckAll,
+  progressLabel,
   customizeLabel,
   addLabel,
   checkAllLabel,
   onCustomize,
   onAddItem,
   onCheckAll,
+  onLocked,
 }: EmeraldHeroCardProps) {
-  const progress = totalCount > 0 ? checkedCount / totalCount : 0;
   const isDark = palette.mode === 'dark';
 
   const gradStart = allChecked
@@ -100,14 +105,11 @@ export function EmeraldHeroCard({
             </Text>
           </View>
 
-          <ProgressRing
-            progress={progress}
-            size={60}
-            strokeWidth={5.5}
-            trackColor="rgba(255, 255, 255, 0.16)"
-            progressColor="#A7F3D0"
-            label={`${checkedCount}/${totalCount}`}
-            labelColor="#FFFFFF"
+          <ClosingDoor
+            checkedCount={checkedCount}
+            totalCount={totalCount}
+            accessibilityLabel={progressLabel}
+            onLocked={onLocked}
           />
         </View>
 
@@ -138,7 +140,7 @@ export function EmeraldHeroCard({
             </Text>
           </Pressable>
 
-          {!allChecked && totalCount > 0 ? (
+          {canCheckAll ? (
             <Pressable
               onPress={onCheckAll}
               hitSlop={6}

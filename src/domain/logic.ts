@@ -1,9 +1,11 @@
 import type {
   ActiveDepartureState,
+  AppPersistedState,
   CheckEvent,
   CheckSession,
   ChecklistItem,
   Language,
+  MissedCheck,
   NotificationTone,
   PeaceStats,
   PhotoRetentionDays,
@@ -78,13 +80,73 @@ export function resetActiveDeparture(
   };
 }
 
+export function buildMissedChecks(
+  items: ChecklistItem[],
+  entries: ActiveDepartureState['entries']
+): MissedCheck[] {
+  return items
+    .filter((it) => !entries[it.id])
+    .map((it) => ({
+      itemId: it.id,
+      title: it.title,
+      titleEn: it.titleEn,
+      isCritical: it.isCritical,
+    }));
+}
+
+/** 1 = wide open, 0 = shut. Stays visibly ajar until every item is checked. */
+export function doorOpenness(checked: number, total: number): number {
+  if (total <= 0) return 1;
+  if (checked >= total) return 0;
+  return 0.2 + 0.8 * (1 - checked / total);
+}
+
+/** A session is complete only when we know that nothing was left unchecked. */
+export function isSessionComplete(session: CheckSession): boolean {
+  return session.missed !== undefined && session.missed.length === 0;
+}
+
+export function formatMissedTitles(session: CheckSession, language: Language): string {
+  return [...(session.missed ?? [])]
+    .sort((a, b) => Number(b.isCritical) - Number(a.isCritical))
+    .map((m) => (language === 'en' && m.titleEn ? m.titleEn : m.title))
+    .join(' • ');
+}
+
+export interface PendingGeofenceEvent {
+  type: 'enter' | 'exit';
+  at: string;
+  outcome: 'reminded' | 'reassured' | 'reset';
+}
+
+/** Merges events recorded by the background task into the live app state. */
+export function applyGeofenceEvents(
+  state: AppPersistedState,
+  events: PendingGeofenceEvent[]
+): AppPersistedState {
+  let next = state;
+  for (const ev of events) {
+    const completedAt = next.active.completedAt;
+    if (
+      ev.type === 'enter' &&
+      next.active.completedSessionId &&
+      (!completedAt || Date.parse(completedAt) <= Date.parse(ev.at))
+    ) {
+      next = { ...next, active: resetActiveDeparture(next.active) };
+    }
+    next = { ...next, homeLocation: { ...next.homeLocation, lastEvent: ev } };
+  }
+  return next;
+}
+
 /**
  * Decides what notification to show when the user leaves the home geofence:
- * - If a checklist session was completed within `windowMinutes` (default 20m), send a reassuring confirmation.
+ * - If a departure was saved with unchecked items, name what is missing.
+ * - If a checklist session was fully completed within `windowMinutes` (default 20m), send a reassuring confirmation.
  * - Otherwise, send a gentle reminder to verify doors/appliances.
  */
 export interface GeofenceExitDecision {
-  kind: 'reassure' | 'remind';
+  kind: 'reassure' | 'remind' | 'partial';
   minutesSinceLastCheck: number | null;
   lastSession: CheckSession | null;
 }
@@ -94,11 +156,13 @@ export function evaluateGeofenceExit(
   now: Date = new Date(),
   windowMinutes: number = RECENT_CHECK_WINDOW_MINUTES
 ): GeofenceExitDecision {
-  if (sessions.length === 0) {
+  // A bedtime check says nothing about having left the house safely.
+  const departures = sessions.filter((s) => s.scenarioId !== 'before-bed');
+  if (departures.length === 0) {
     return { kind: 'remind', minutesSinceLastCheck: null, lastSession: null };
   }
 
-  const sorted = [...sessions].sort(
+  const sorted = [...departures].sort(
     (a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime()
   );
   const latest = sorted[0];
@@ -107,7 +171,12 @@ export function evaluateGeofenceExit(
 
   if (diffMs >= 0 && diffMs <= windowMinutes * 60 * 1000) {
     return {
-      kind: 'reassure',
+      kind:
+        latest.missed === undefined
+          ? 'remind'
+          : isSessionComplete(latest)
+            ? 'reassure'
+            : 'partial',
       minutesSinceLastCheck: diffMin,
       lastSession: latest,
     };
@@ -126,6 +195,13 @@ export function buildGeofenceNotificationCopy(
   tone: NotificationTone
 ): { title: string; body: string } {
   const appTitle = language === 'en' ? 'Are You Sure?' : 'Emin misin?';
+
+  if (decision.kind === 'partial' && decision.lastSession) {
+    const missed = formatMissedTitles(decision.lastSession, language);
+    return language === 'en'
+      ? { title: `${appTitle} Some checks are missing`, body: `Not checked: ${missed}` }
+      : { title: `${appTitle} Eksik kontrol var`, body: `İşaretlenmedi: ${missed}` };
+  }
 
   if (decision.kind === 'reassure' && decision.lastSession) {
     const timeStr = formatTimeHHMM(decision.lastSession.completedAt);

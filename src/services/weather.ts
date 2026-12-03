@@ -31,8 +31,9 @@ export async function fetchOpenMeteoForecast(
 ): Promise<WeatherForecastSnapshot | null> {
   try {
     const params = new URLSearchParams({
-      latitude: String(latitude),
-      longitude: String(longitude),
+      // ~1 km precision is enough for weather; never send the exact home position.
+      latitude: latitude.toFixed(2),
+      longitude: longitude.toFixed(2),
       current: 'temperature_2m,weather_code',
       hourly: 'temperature_2m,precipitation_probability',
       daily:

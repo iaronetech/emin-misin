@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   Image,
   Pressable,
   ScrollView,
@@ -20,6 +21,7 @@ import {
   extractRecentProofPhotos,
   formatLocalDateKey,
   formatTimeHHMM,
+  isSessionComplete,
   getLocalizedPastLabel,
 } from '../../src/domain/logic';
 import {
@@ -66,6 +68,7 @@ export default function StaySafeScreen() {
   } = useApp();
 
   const lang = state.preferences.language;
+  const safeNow = completedSession ? isSessionComplete(completedSession) : false;
   const forecast = state.weather.snapshot;
   const [activeSection, setActiveSection] = useState<StaySafeSection>('widget');
   const [showRadarTestTools, setShowRadarTestTools] = useState(false);
@@ -134,13 +137,18 @@ export default function StaySafeScreen() {
     return sorted.map((d) => t.weekdaysShort[d - 1]).join(', ');
   };
 
+  const showRadarError = (denied?: boolean) => {
+    const title = denied ? t.staySafe.locationDeniedTitle : t.staySafe.radarOffTitle;
+    const body = denied ? t.staySafe.locationDeniedBody : t.staySafe.locationFailedBody;
+    if (Platform.OS === 'web') window.alert(`${title}\n${body}`);
+    else Alert.alert(title, body);
+  };
+
   const handleSetHomeLocation = async () => {
     setCapturingLocation(true);
     try {
       const res = await setHomeLocationCurrent();
-      if (!res.ok && res.denied) {
-        Alert.alert(t.staySafe.locationDeniedTitle, t.staySafe.locationDeniedBody);
-      }
+      if (!res.ok) showRadarError(res.denied);
     } finally {
       setCapturingLocation(false);
     }
@@ -148,8 +156,10 @@ export default function StaySafeScreen() {
 
   const handleToggleRadar = async (next: boolean) => {
     const res = await toggleHomeRadar(next);
-    if (!res.ok && res.denied) {
-      Alert.alert(t.staySafe.locationDeniedTitle, t.staySafe.locationDeniedBody);
+    if (res.notificationsDenied) {
+      Alert.alert(t.staySafe.notifDeniedTitle, t.staySafe.notifDeniedBody);
+    } else if (!res.ok) {
+      showRadarError(res.denied);
     }
   };
 
@@ -197,25 +207,27 @@ export default function StaySafeScreen() {
               style={[
                 styles.statusPill,
                 {
-                  backgroundColor: completedSession
+                  backgroundColor: safeNow
                     ? palette.successSoft
                     : palette.surface,
-                  borderColor: completedSession ? palette.success : palette.border,
+                  borderColor: safeNow ? palette.success : palette.border,
                 },
               ]}
             >
               <Ionicons
-                name={completedSession ? 'checkmark-circle' : 'shield-outline'}
+                name={safeNow ? 'checkmark-circle' : 'shield-outline'}
                 size={15}
-                color={completedSession ? palette.success : palette.textMuted}
+                color={safeNow ? palette.success : palette.textMuted}
               />
               <Text
                 style={[
                   styles.statusPillText,
-                  { color: completedSession ? palette.success : palette.textSecondary },
+                  { color: safeNow ? palette.success : palette.textSecondary },
                 ]}
               >
-                {completedSession
+                {completedSession && !safeNow
+                  ? t.home.missingTitle
+                  : completedSession
                   ? `${formatTimeHHMM(completedSession.completedAt)} ✓`
                   : t.staySafe.statusPending}
               </Text>
