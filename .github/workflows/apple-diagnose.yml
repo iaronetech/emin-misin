@@ -66,6 +66,6 @@ jobs:
               log = tryget(f"betaFeedbackCrashSubmissions/{c['id']}/crashLog").get("data") or {}
               text = (log.get("attributes") or {}).get("logText") or ""
               lines = text.splitlines()
-              print("\n".join(lines[:160]))
+              print("\n".join(lines[:220]))
               print("-----")
           PY
