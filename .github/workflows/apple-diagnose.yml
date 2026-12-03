@@ -39,17 +39,24 @@ jobs:
           print("== APPS (App Store Connect) ==")
           for a in get("apps?limit=200&fields[apps]=bundleId,name")["data"]:
               print(a["id"], a["attributes"].get("bundleId"), "|", a["attributes"].get("name"))
+          def tryget(path):
+              try:
+                  return get(path)
+              except Exception as e:
+                  print("  (", path.split("?")[0], "->", e, ")"); return {"data": []}
           print("== BUILDS (Emin Misin) ==")
-          for b in get("builds?filter[app]=6842481484&sort=-uploadedDate&limit=5&fields[builds]=version,processingState,uploadedDate,expired")["data"]:
+          for b in tryget("builds?filter[app]=6842481484&sort=-uploadedDate&limit=5")["data"]:
               a = b["attributes"]
-              bd = get(f"builds/{b['id']}/buildBetaDetail")["data"]["attributes"]
-              groups = [g["attributes"].get("name") for g in get(f"builds/{b['id']}/betaGroups")["data"]]
+              bd = tryget(f"buildBetaDetails?filter[build]={b['id']}")["data"]
+              bd = bd[0]["attributes"] if bd else {}
+              groups = [g["attributes"].get("name") for g in tryget(f"betaGroups?filter[builds]={b['id']}")["data"]]
               print("build", a.get("version"), a.get("processingState"), a.get("uploadedDate"), "expired" if a.get("expired") else "",
+                    "| usesNonExemptEncryption:", a.get("usesNonExemptEncryption"),
                     "| internal:", bd.get("internalBuildState"), "| external:", bd.get("externalBuildState"), "| groups:", groups)
           print("== BETA GROUPS ==")
-          for g in get("apps/6842481484/betaGroups")["data"]:
+          for g in tryget("betaGroups?filter[app]=6842481484")["data"]:
               ga = g["attributes"]
-              testers = get(f"betaGroups/{g['id']}/betaTesters?limit=50")["data"]
+              testers = tryget(f"betaTesters?filter[betaGroups]={g['id']}&limit=50")["data"]
               print("group", ga.get("name"), "internal" if ga.get("isInternalGroup") else "external",
-                    "autoDistribute:", ga.get("hasAccessToAllBuilds"), "testers:", len(testers))
+                    "allBuilds:", ga.get("hasAccessToAllBuilds"), "testers:", len(testers))
           PY
