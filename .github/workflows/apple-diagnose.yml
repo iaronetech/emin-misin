@@ -1,0 +1,39 @@
+name: Apple account check (read-only)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/apple-diagnose.yml"]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List certificates, devices and bundle IDs
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          pip3 install --quiet pyjwt cryptography
+          python3 - <<'PY'
+          import json, os, time, urllib.request, jwt
+          tok = jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "exp": int(time.time()) + 600, "aud": "appstoreconnect-v1"},
+                           os.environ["ASC_KEY_P8"], algorithm="ES256", headers={"kid": os.environ["ASC_KEY_ID"], "typ": "JWT"})
+          def get(path):
+              req = urllib.request.Request("https://api.appstoreconnect.apple.com/v1/" + path, headers={"Authorization": f"Bearer {tok}"})
+              return json.load(urllib.request.urlopen(req))
+          print("== CERTIFICATES ==")
+          for c in get("certificates?limit=200")["data"]:
+              a = c["attributes"]
+              print(c["id"], a.get("certificateType"), "expires", a.get("expirationDate"), "| via API" if "Created via API" in (a.get("displayName") or "") else "")
+          print("== DEVICES ==")
+          for d in get("devices?limit=200")["data"]:
+              a = d["attributes"]
+              print(d["id"], a.get("platform"), a.get("deviceClass"), a.get("status"), a.get("name") if a.get("name") == "CI placeholder" else "")
+          print("== BUNDLE IDS ==")
+          for b in get("bundleIds?limit=200")["data"]:
+              a = b["attributes"]
+              print(b["id"], a.get("identifier"), a.get("platform"))
+          PY
