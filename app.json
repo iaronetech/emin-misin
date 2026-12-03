@@ -1,25 +1,109 @@
 {
   "expo": {
-    "name": "emin-misin",
+    "name": "Emin misin?",
     "slug": "emin-misin",
+    "scheme": "eminmisin",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "backgroundColor": "#F6F8F6"
+    },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.eminmisin.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Evden çıkmadan önce kapı veya ocak için isteğe bağlı fotoğraf kanıtı çekmek için kamera erişimi kullanılır.",
+        "NSPhotoLibraryUsageDescription": "Kontrol kaydına isteğe bağlı fotoğraf kanıtı eklemek için galeri erişimi kullanılır.",
+        "NSLocationWhenInUseUsageDescription": "Ev konumunuzu ve bulunduğunuz yerin hava durumunu almak için konum erişimi kullanılır.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Evden ayrıldığınızda kontrol hatırlatması göndermek ve eve döndüğünüzde listenizi sıfırlamak için konum erişimi kullanılır."
+      }
     },
     "android": {
+      "package": "com.eminmisin.app",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#0F524C",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "CAMERA"
+      ]
     },
     "web": {
+      "bundler": "metro",
+      "output": "single",
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-localization",
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Evden ayrıldığınızda kontrol hatırlatması göndermek için konum erişimine izin verin.",
+          "isAndroidBackgroundLocationEnabled": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "İsteğe bağlı fotoğraf kanıtı çekmek için kamera erişimine izin verin."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "sounds": [
+            "./assets/sounds/soft_chime.wav",
+            "./assets/sounds/door_lock.wav",
+            "./assets/sounds/cat_meow.wav",
+            "./assets/sounds/keys_jingle.wav",
+            "./assets/sounds/door_knock.wav",
+            "./assets/sounds/rain_drop.wav"
+          ]
+        }
+      ],
+      [
+        "expo-widgets",
+        {
+          "bundleIdentifier": "com.eminmisin.app.ExpoWidgetsTarget",
+          "groupIdentifier": "group.com.eminmisin.app",
+          "enableAndroid": true,
+          "widgets": [
+            {
+              "name": "DepartureStatusWidget",
+              "displayName": "Emin misin?",
+              "description": "Son çıkış kontrol durumunu kilit ekranında ve ana ekranda tek bakışta gör.",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium",
+                  "accessoryRectangular",
+                  "accessoryInline",
+                  "accessoryCircular"
+                ],
+                "initialLayout": "./widgets/DepartureStatusWidget.ios.tsx"
+              },
+              "android": {
+                "minWidth": 180,
+                "minHeight": 110,
+                "targetCellWidth": 4,
+                "targetCellHeight": 2,
+                "resizeMode": "horizontal",
+                "initialLayout": "./widgets/DepartureStatusWidget.android.tsx"
+              }
+            }
+          ]
+        }
+      ]
+    ]
   }
 }

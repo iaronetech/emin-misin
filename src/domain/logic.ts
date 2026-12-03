@@ -1,0 +1,377 @@
+import type {
+  ActiveDepartureState,
+  CheckEvent,
+  CheckSession,
+  ChecklistItem,
+  Language,
+  NotificationTone,
+  PeaceStats,
+  PhotoRetentionDays,
+  Scenario,
+} from '../types/models';
+
+export const RECENT_CHECK_WINDOW_MINUTES = 20;
+
+export function formatLocalDateKey(date: Date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function getLocalizedScenarioName(scenario: Scenario, language: Language): string {
+  if (language === 'en' && scenario.nameEn) return scenario.nameEn;
+  return scenario.name;
+}
+
+export function getLocalizedItemTitle(item: ChecklistItem, language: Language): string {
+  if (language === 'en' && item.titleEn) return item.titleEn;
+  return item.title;
+}
+
+export function getLocalizedItemSubtitle(item: ChecklistItem, language: Language): string {
+  if (language === 'en' && item.subtitleEn) return item.subtitleEn;
+  return item.subtitle;
+}
+
+export function getLocalizedPastLabel(
+  item: Pick<ChecklistItem, 'pastLabel' | 'pastLabelEn' | 'title' | 'titleEn'>,
+  language: Language
+): string {
+  if (language === 'en') {
+    return item.pastLabelEn || item.titleEn || item.pastLabel || item.title;
+  }
+  return item.pastLabel || item.title;
+}
+
+export function formatTimeHHMM(isoString: string): string {
+  const d = new Date(isoString);
+  if (Number.isNaN(d.getTime())) return '--:--';
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+/**
+ * Automatically resets the active departure checklist when a new calendar day starts.
+ * Completed sessions remain permanently preserved in `sessions` history.
+ */
+export function shouldAutoResetForNewDay(
+  active: ActiveDepartureState,
+  now: Date = new Date()
+): boolean {
+  const todayKey = formatLocalDateKey(now);
+  return active.lastActiveDate !== todayKey;
+}
+
+export function resetActiveDeparture(
+  active: ActiveDepartureState,
+  scenarioId?: string,
+  now: Date = new Date()
+): ActiveDepartureState {
+  return {
+    scenarioId: scenarioId ?? active.scenarioId,
+    entries: {},
+    completedSessionId: null,
+    completedAt: null,
+    lastActiveDate: formatLocalDateKey(now),
+  };
+}
+
+/**
+ * Decides what notification to show when the user leaves the home geofence:
+ * - If a checklist session was completed within `windowMinutes` (default 20m), send a reassuring confirmation.
+ * - Otherwise, send a gentle reminder to verify doors/appliances.
+ */
+export interface GeofenceExitDecision {
+  kind: 'reassure' | 'remind';
+  minutesSinceLastCheck: number | null;
+  lastSession: CheckSession | null;
+}
+
+export function evaluateGeofenceExit(
+  sessions: CheckSession[],
+  now: Date = new Date(),
+  windowMinutes: number = RECENT_CHECK_WINDOW_MINUTES
+): GeofenceExitDecision {
+  if (sessions.length === 0) {
+    return { kind: 'remind', minutesSinceLastCheck: null, lastSession: null };
+  }
+
+  const sorted = [...sessions].sort(
+    (a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime()
+  );
+  const latest = sorted[0];
+  const diffMs = now.getTime() - new Date(latest.completedAt).getTime();
+  const diffMin = Math.max(0, Math.round(diffMs / 60000));
+
+  if (diffMs >= 0 && diffMs <= windowMinutes * 60 * 1000) {
+    return {
+      kind: 'reassure',
+      minutesSinceLastCheck: diffMin,
+      lastSession: latest,
+    };
+  }
+
+  return {
+    kind: 'remind',
+    minutesSinceLastCheck: diffMin,
+    lastSession: latest,
+  };
+}
+
+export function buildGeofenceNotificationCopy(
+  decision: GeofenceExitDecision,
+  language: Language,
+  tone: NotificationTone
+): { title: string; body: string } {
+  const appTitle = language === 'en' ? 'Are You Sure?' : 'Emin misin?';
+
+  if (decision.kind === 'reassure' && decision.lastSession) {
+    const timeStr = formatTimeHHMM(decision.lastSession.completedAt);
+    const count = decision.lastSession.events.length;
+
+    if (language === 'en') {
+      if (tone === 'troll') {
+        return {
+          title: `Mom approves! ✓`,
+          body: `Look at you checking all ${count} items at ${timeStr}. Go shine — no turning back allowed!`,
+        };
+      }
+      if (tone === 'friendly') {
+        return {
+          title: `Relax, you nailed it! ✓`,
+          body: `Yes friend — you checked all ${count} items at ${timeStr}. Don't even think about turning back!`,
+        };
+      }
+      return {
+        title: `${appTitle} You're all set ✓`,
+        body: `All ${count} checks were logged at ${timeStr}. Have a peaceful day ahead.`,
+      };
+    }
+
+    if (tone === 'troll') {
+      return {
+        title: `Anne onaylı çıkış ✓`,
+        body: `Aferin yavrum, saat ${timeStr}'de ${count} kontrolün hepsini yapmışsın. Gönül rahatlığıyla yürü!`,
+      };
+    }
+    if (tone === 'friendly') {
+      return {
+        title: `İçin rahat olsun kardeşim ✓`,
+        body: `Evet, saat ${timeStr} itibarıyla ${count} kontrolün hepsini yaptın. Arkana bile bakma!`,
+      };
+    }
+    return {
+      title: `${appTitle} Her şey kontrol altında ✓`,
+      body: `Saat ${timeStr}'de ${count} kontrolünü kaydettin. Huzurlu bir gün seni bekliyor.`,
+    };
+  }
+
+  if (language === 'en') {
+    if (tone === 'troll') {
+      return {
+        title: `As every mom says… 👀`,
+        body: `You left home without checking a single thing! Did you lock the door or is the stove still gossiping with the kettle?`,
+      };
+    }
+    if (tone === 'friendly') {
+      return {
+        title: `Hold on — Are You Sure? 👀`,
+        body: `You just left home without logging a check. Door locked, stove off, keys in pocket?`,
+      };
+    }
+    return {
+      title: `${appTitle} Leaving home?`,
+      body: `A quick check before heading far: door, stove, AC, and keys.`,
+    };
+  }
+
+  if (tone === 'troll') {
+    return {
+      title: `Bir anne sözü der ki… 👀`,
+      body: `Yavrum hiçbir şeye bakmadan fırladın! Kapı kilitli mi, ocağın altı kapalı mı? 2 durak sonra geri yürüme!`,
+    };
+  }
+  if (tone === 'friendly') {
+    return {
+      title: `Dur bir saniye — Emin misin? 👀`,
+      body: `Evden çıktın ama kontrol kaydı yok! Kapı, ocak, anahtar tamam mı?`,
+    };
+  }
+  return {
+    title: `${appTitle} Kapıyı kilitledin mi?`,
+    body: `Evden ayrıldın. Küçük bir kontrol, daha huzurlu bir gün.`,
+  };
+}
+
+/**
+ * Removes expired photoUri references older than `retentionDays` from sessions and returns
+ * both updated sessions and the URIs that should be deleted from local storage.
+ */
+export function pruneExpiredPhotoProofs(
+  sessions: CheckSession[],
+  retentionDays: PhotoRetentionDays,
+  now: Date = new Date()
+): { updatedSessions: CheckSession[]; expiredUris: string[] } {
+  if (retentionDays === 0) {
+    return { updatedSessions: sessions, expiredUris: [] };
+  }
+
+  const cutoffMs = now.getTime() - retentionDays * 24 * 60 * 60 * 1000;
+  const expiredUris: string[] = [];
+
+  const updatedSessions = sessions.map((session) => {
+    let changed = false;
+    const events = session.events.map((event) => {
+      if (event.photoUri && new Date(event.checkedAt).getTime() < cutoffMs) {
+        expiredUris.push(event.photoUri);
+        changed = true;
+        const { photoUri: _removed, ...rest } = event;
+        return rest;
+      }
+      return event;
+    });
+    return changed ? { ...session, events } : session;
+  });
+
+  return { updatedSessions, expiredUris };
+}
+
+/**
+ * Computes calm, encouraging peace statistics from session history.
+ */
+export function computePeaceStats(
+  sessions: CheckSession[],
+  now: Date = new Date()
+): PeaceStats {
+  const todayKey = formatLocalDateKey(now);
+  let totalChecks = 0;
+  let photoProofsCount = 0;
+  let todayDepartures = 0;
+  const uniqueDays = new Set<string>();
+
+  for (const session of sessions) {
+    const dayKey = formatLocalDateKey(new Date(session.completedAt));
+    uniqueDays.add(dayKey);
+    if (dayKey === todayKey) {
+      todayDepartures += 1;
+    }
+    for (const ev of session.events) {
+      totalChecks += 1;
+      if (ev.photoUri) photoProofsCount += 1;
+    }
+  }
+
+  // Consecutive days streak counting backwards from today (or yesterday if not checked yet today)
+  let currentStreakDays = 0;
+  const cursor = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (!uniqueDays.has(formatLocalDateKey(cursor))) {
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  while (uniqueDays.has(formatLocalDateKey(cursor))) {
+    currentStreakDays += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+
+  return {
+    totalDepartures: sessions.length,
+    totalChecks,
+    photoProofsCount,
+    currentStreakDays,
+    todayDepartures,
+  };
+}
+
+export interface HistoryDayGroup {
+  dateKey: string;
+  relativeKind: 'today' | 'yesterday' | 'older';
+  displayDate: string;
+  sessions: CheckSession[];
+  totalChecks: number;
+}
+
+export function groupSessionsByDay(
+  sessions: CheckSession[],
+  language: Language,
+  now: Date = new Date()
+): HistoryDayGroup[] {
+  const todayKey = formatLocalDateKey(now);
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const yesterdayKey = formatLocalDateKey(yesterday);
+
+  const sorted = [...sessions].sort(
+    (a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime()
+  );
+
+  const map = new Map<string, CheckSession[]>();
+  for (const s of sorted) {
+    const key = formatLocalDateKey(new Date(s.completedAt));
+    const existing = map.get(key) ?? [];
+    existing.push(s);
+    map.set(key, existing);
+  }
+
+  const locale = language === 'en' ? 'en-US' : 'tr-TR';
+  const result: HistoryDayGroup[] = [];
+
+  for (const [dateKey, daySessions] of map.entries()) {
+    const sampleDate = new Date(daySessions[0].completedAt);
+    const relativeKind: HistoryDayGroup['relativeKind'] =
+      dateKey === todayKey
+        ? 'today'
+        : dateKey === yesterdayKey
+          ? 'yesterday'
+          : 'older';
+
+    const displayDate = sampleDate.toLocaleDateString(locale, {
+      day: 'numeric',
+      month: 'long',
+    });
+
+    const totalChecks = daySessions.reduce((acc, s) => acc + s.events.length, 0);
+    result.push({
+      dateKey,
+      relativeKind,
+      displayDate,
+      sessions: daySessions,
+      totalChecks,
+    });
+  }
+
+  return result;
+}
+
+export interface ProofGalleryItem {
+  id: string;
+  event: CheckEvent;
+  sessionId: string;
+  scenarioName: string;
+  scenarioNameEn?: string;
+}
+
+export function extractRecentProofPhotos(
+  sessions: CheckSession[],
+  limit = 12
+): ProofGalleryItem[] {
+  const items: ProofGalleryItem[] = [];
+  const sorted = [...sessions].sort(
+    (a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime()
+  );
+
+  for (const session of sorted) {
+    for (const ev of session.events) {
+      if (ev.photoUri) {
+        items.push({
+          id: `${session.id}_${ev.id}`,
+          event: ev,
+          sessionId: session.id,
+          scenarioName: session.scenarioName,
+          scenarioNameEn: session.scenarioNameEn,
+        });
+      }
+      if (items.length >= limit) return items;
+    }
+  }
+  return items;
+}

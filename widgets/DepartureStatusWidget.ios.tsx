@@ -1,0 +1,240 @@
+import React from 'react';
+import { HStack, Image, Spacer, Text, VStack } from '@expo/ui/swift-ui';
+import {
+  containerBackground,
+  font,
+  foregroundStyle,
+  padding,
+  widgetURL,
+} from '@expo/ui/swift-ui/modifiers';
+import { createWidget, type WidgetEnvironment } from 'expo-widgets';
+import type { WidgetSnapshotPayload } from '../src/types/models';
+
+export const DEFAULT_WIDGET_SNAPSHOT: WidgetSnapshotPayload = {
+  status: 'pending',
+  appName: 'Emin misin?',
+  scenarioName: 'Günlük Çıkış',
+  checkedCount: 0,
+  totalCount: 6,
+  completedTime: null,
+  headline: 'Çıkmadan emin ol',
+  subline: '6 kontrol seni bekliyor',
+  lockScreenCompact: '0/6 • Emin misin?',
+  lockScreenDetail: 'Çıkmadan önce 6 hızlı kontrol',
+  weatherHint: null,
+  updatedAt: new Date(0).toISOString(),
+  language: 'tr',
+  darkTheme: false,
+};
+
+function DepartureStatusIosWidget(
+  props: WidgetSnapshotPayload,
+  env: WidgetEnvironment
+) {
+  'widget';
+
+  const family = env.widgetFamily ?? 'systemMedium';
+  const isChecked = props.status === 'checked';
+  const isDark = env.colorScheme === 'dark' || props.darkTheme;
+
+  const bgColor = isChecked
+    ? isDark
+      ? '#0F2A25'
+      : '#E4F5EE'
+    : isDark
+      ? '#102220'
+      : '#F5F7F5';
+  const primaryColor = isDark ? '#39C68E' : '#0F544D';
+  const textColor = isDark ? '#EDF5F3' : '#102421';
+  const mutedColor = isDark ? '#9BB8B2' : '#4B635E';
+  const symbolName = isChecked ? 'checkmark.seal.fill' : 'door.left.hand.closed';
+
+  // Lock Screen: Inline above clock ("✓ 08:42 • 6/6")
+  if (family === 'accessoryInline') {
+    return (
+      <Text modifiers={[widgetURL('eminmisin://')]}>
+        {props.lockScreenCompact}
+      </Text>
+    );
+  }
+
+  // Lock Screen: Circular gauge-like summary
+  if (family === 'accessoryCircular') {
+    return (
+      <VStack
+        alignment="center"
+        spacing={2}
+        modifiers={[widgetURL('eminmisin://')]}
+      >
+        <Image systemName={symbolName} size={18} />
+        <Text modifiers={[font({ size: 13, weight: 'bold' })]}>
+          {`${props.checkedCount}/${props.totalCount}`}
+        </Text>
+        {props.completedTime ? (
+          <Text modifiers={[font({ size: 9, weight: 'semibold' })]}>
+            {props.completedTime}
+          </Text>
+        ) : null}
+      </VStack>
+    );
+  }
+
+  // Lock Screen: Rectangular ("✓ 08:42'de 6/6 kontrol edildi")
+  if (family === 'accessoryRectangular') {
+    return (
+      <VStack
+        alignment="leading"
+        spacing={2}
+        modifiers={[widgetURL('eminmisin://')]}
+      >
+        <HStack spacing={4}>
+          <Image systemName={symbolName} size={12} />
+          <Text modifiers={[font({ size: 12, weight: 'bold' })]}>
+            {props.appName}
+          </Text>
+        </HStack>
+        <Text modifiers={[font({ size: 13, weight: 'semibold' })]}>
+          {props.lockScreenDetail}
+        </Text>
+        {props.weatherHint ? (
+          <Text modifiers={[font({ size: 11 })]}>{props.weatherHint}</Text>
+        ) : (
+          <Text modifiers={[font({ size: 11 })]}>{props.scenarioName}</Text>
+        )}
+      </VStack>
+    );
+  }
+
+  // Home Screen: Small (2x2)
+  if (family === 'systemSmall') {
+    return (
+      <VStack
+        alignment="leading"
+        spacing={6}
+        modifiers={[
+          padding({ all: 12 }),
+          containerBackground(bgColor, 'widget'),
+          widgetURL('eminmisin://'),
+        ]}
+      >
+        <HStack spacing={6}>
+          <Image systemName={symbolName} size={16} color={primaryColor} />
+          <Text
+            modifiers={[
+              font({ size: 12, weight: 'bold' }),
+              foregroundStyle(primaryColor),
+            ]}
+          >
+            {props.appName}
+          </Text>
+        </HStack>
+
+        <Spacer />
+
+        <Text
+          modifiers={[
+            font({ size: 22, weight: 'bold' }),
+            foregroundStyle(textColor),
+          ]}
+        >
+          {props.completedTime
+            ? `✓ ${props.completedTime}`
+            : `${props.checkedCount}/${props.totalCount}`}
+        </Text>
+
+        <Text
+          modifiers={[
+            font({ size: 12, weight: 'semibold' }),
+            foregroundStyle(mutedColor),
+          ]}
+        >
+          {props.subline}
+        </Text>
+
+        {props.weatherHint ? (
+          <Text
+            modifiers={[
+              font({ size: 10.5, weight: 'medium' }),
+              foregroundStyle(primaryColor),
+            ]}
+          >
+            {props.weatherHint}
+          </Text>
+        ) : null}
+      </VStack>
+    );
+  }
+
+  // Home Screen: Medium (4x2)
+  return (
+    <VStack
+      alignment="leading"
+      spacing={8}
+      modifiers={[
+        padding({ all: 14 }),
+        containerBackground(bgColor, 'widget'),
+        widgetURL('eminmisin://'),
+      ]}
+    >
+      <HStack spacing={8}>
+        <Image systemName={symbolName} size={18} color={primaryColor} />
+        <Text
+          modifiers={[
+            font({ size: 14, weight: 'bold' }),
+            foregroundStyle(primaryColor),
+          ]}
+        >
+          {props.appName}
+        </Text>
+        <Spacer />
+        <Text
+          modifiers={[
+            font({ size: 12, weight: 'semibold' }),
+            foregroundStyle(mutedColor),
+          ]}
+        >
+          {props.scenarioName}
+        </Text>
+      </HStack>
+
+      <Text
+        modifiers={[
+          font({ size: 20, weight: 'bold' }),
+          foregroundStyle(textColor),
+        ]}
+      >
+        {props.headline}
+      </Text>
+
+      <Text
+        modifiers={[
+          font({ size: 13.5, weight: 'semibold' }),
+          foregroundStyle(mutedColor),
+        ]}
+      >
+        {props.subline}
+      </Text>
+
+      <Spacer />
+
+      {props.weatherHint ? (
+        <Text
+          modifiers={[
+            font({ size: 12, weight: 'semibold' }),
+            foregroundStyle(primaryColor),
+          ]}
+        >
+          {props.weatherHint}
+        </Text>
+      ) : null}
+    </VStack>
+  );
+}
+
+export const departureStatusIosWidget = createWidget<WidgetSnapshotPayload>(
+  'DepartureStatusWidget',
+  DepartureStatusIosWidget,
+  DEFAULT_WIDGET_SNAPSHOT
+);
+
+export default departureStatusIosWidget;

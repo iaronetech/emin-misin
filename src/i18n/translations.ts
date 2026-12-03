@@ -1,0 +1,892 @@
+import type { Language } from '../types/models';
+
+export interface Translations {
+  appName: string;
+  appTagline: string;
+  tabs: {
+    home: string;
+    history: string;
+    staySafe: string;
+    profile: string;
+  };
+  onboarding: {
+    step1Title: string;
+    step1Body: string;
+    step2Title: string;
+    step2Body: string;
+    step2NameLabel: string;
+    step2NamePlaceholder: string;
+    step3Title: string;
+    step3Body: string;
+    next: string;
+    back: string;
+    skip: string;
+    startUsing: string;
+    privacyNote: string;
+  };
+  home: {
+    greetingNamed: (name: string) => string;
+    greetingDefault: string;
+    subtitleCalm: string;
+    subtitleFriendly: string;
+    subtitleTroll: string;
+    progressLabel: (done: number, total: number) => string;
+    readyButton: string;
+    readyHint: (remaining: number) => string;
+    addItem: string;
+    manageScenarios: string;
+    addPhoto: string;
+    photoAdded: string;
+    criticalBadge: string;
+    peaceTitle: string;
+    peaceSubtitleCalm: (time: string, count: number) => string;
+    peaceSubtitleFriendly: (time: string, count: number) => string;
+    peaceSubtitleTroll: (time: string, count: number) => string;
+    peaceQuote: string;
+    startNewDeparture: string;
+    viewHistory: string;
+    checkedAt: (time: string) => string;
+    emptyScenario: string;
+    photoChoiceTitle: string;
+    photoChoiceBody: string;
+    takePhoto: string;
+    pickGallery: string;
+    removePhoto: string;
+    viewPhoto: string;
+    cancel: string;
+    cameraDeniedTitle: string;
+    cameraDeniedBody: string;
+    editItem: string;
+    checkAll: string;
+    doneEditing: string;
+  };
+  celebration: {
+    badge: string;
+    title: string;
+    subtitleCalm: string;
+    subtitleFriendly: string;
+    subtitleTroll: string;
+    itemsConfirmed: (count: number) => string;
+    cta: string;
+    footer: string;
+  };
+  history: {
+    title: string;
+    subtitle: string;
+    today: string;
+    yesterday: string;
+    checksCount: (count: number) => string;
+    allScenarios: string;
+    proofTag: string;
+    emptyTitle: string;
+    emptyBody: string;
+    quote: string;
+    completedAt: (time: string) => string;
+  };
+  staySafe: {
+    title: string;
+    subtitle: string;
+    statusSafe: string;
+    statusSafeBody: (time: string) => string;
+    statusPending: string;
+    statusPendingBody: string;
+    radarTitle: string;
+    radarDesc: string;
+    radarActive: string;
+    radarInactive: string;
+    setCurrentLocation: string;
+    updateLocation: string;
+    locationSaved: (lat: string, lng: string) => string;
+    locationNotSet: string;
+    radiusLabel: (meters: number) => string;
+    simulateExit: string;
+    simulateEnter: string;
+    simulateHint: string;
+    lastRadarEvent: (kind: 'enter' | 'exit', time: string, outcome: string) => string;
+    outcomeReminded: string;
+    outcomeReassured: string;
+    outcomeReset: string;
+    locationDeniedTitle: string;
+    locationDeniedBody: string;
+    routinesTitle: string;
+    routinesDesc: string;
+    addRoutine: string;
+    noRoutines: string;
+    everyDay: string;
+    weekdaysLabel: string;
+    weekendsLabel: string;
+    recentProofsTitle: string;
+    recentProofsDesc: string;
+    noProofs: string;
+    bannerDismiss: string;
+    notifDeniedTitle: string;
+    notifDeniedBody: string;
+    segWidget: string;
+    segAuto: string;
+    segWeatherProof: string;
+    testToolsToggle: string;
+  };
+  profile: {
+    title: string;
+    subtitle: string;
+    statsTitle: string;
+    statDepartures: string;
+    statChecks: string;
+    statStreak: string;
+    statPhotos: string;
+    streakUnit: string;
+    appearanceSection: string;
+    themeLabel: string;
+    themeLight: string;
+    themeDark: string;
+    themeSystem: string;
+    languageLabel: string;
+    toneSection: string;
+    toneCalm: string;
+    toneCalmShort: string;
+    toneCalmDesc: string;
+    toneFriendly: string;
+    toneFriendlyShort: string;
+    toneFriendlyDesc: string;
+    toneTroll: string;
+    toneTrollShort: string;
+    toneTrollDesc: string;
+    soundSection: string;
+    soundSectionHint: string;
+    itemCheckSoundsLabel: string;
+    itemCheckSoundsDesc: string;
+    privacySection: string;
+    photoRetentionLabel: string;
+    retention7: string;
+    retention30: string;
+    retentionNever: string;
+    localOnlyBadge: string;
+    localOnlyDesc: string;
+    nameLabel: string;
+    namePlaceholder: string;
+    saveName: string;
+    replayOnboarding: string;
+    clearHistory: string;
+    clearHistoryConfirmTitle: string;
+    clearHistoryConfirmBody: string;
+    confirmDelete: string;
+    cancel: string;
+    footerNote: string;
+  };
+  modals: {
+    newItemTitle: string;
+    editItemTitle: string;
+    itemTitleLabel: string;
+    itemTitlePlaceholder: string;
+    itemSubtitleLabel: string;
+    itemSubtitlePlaceholder: string;
+    itemPastLabel: string;
+    itemPastPlaceholder: string;
+    criticalToggle: string;
+    criticalToggleDesc: string;
+    iconLabel: string;
+    save: string;
+    delete: string;
+    cancel: string;
+    scenariosTitle: string;
+    newScenarioPlaceholder: string;
+    addScenario: string;
+    activeTag: string;
+    builtInTag: string;
+    newRoutineTitle: string;
+    routineLabelInput: string;
+    routineLabelPlaceholder: string;
+    routineTimeLabel: string;
+    routineDaysLabel: string;
+    routineScenarioLabel: string;
+    photoProofTitle: string;
+    close: string;
+  };
+  weather: {
+    smartTag: string;
+    cardTitle: string;
+    cardSubtitle: string;
+    cardDesc: string;
+    eveningTemp: (temp: number) => string;
+    rainChance: (pct: number) => string;
+    refreshBtn: string;
+    refreshing: string;
+    calmDayHint: string;
+    simulatedBadge: string;
+    liveBadge: string;
+    testLabel: string;
+    simRain: string;
+    simCold: string;
+    simWind: string;
+    simSun: string;
+    backToLive: string;
+    dismissSuggestion: string;
+    restoreDismissed: string;
+  };
+  widget: {
+    cardTitle: string;
+    cardSubtitle: string;
+    badgeNative: string;
+    badgeLivePreview: string;
+    tabLockScreen: string;
+    tabHomeScreen: string;
+    instantReliefTitle: string;
+    instantReliefDesc: string;
+    showWeatherLabel: string;
+    showWeatherDesc: string;
+    syncNow: string;
+    lastSynced: (time: string) => string;
+    setupHint: string;
+    syncedBannerTitle: string;
+    syncedBannerBody: string;
+  };
+  optionalChecks: {
+    buttonLabel: string;
+    modalTitle: string;
+    modalSubtitle: (scenarioName: string) => string;
+    activeCount: (count: number) => string;
+    catAll: string;
+    catDefaults: string;
+    catSelfCare: string;
+    catPetsPlants: string;
+    catHomeCare: string;
+    catBagPrep: string;
+    catCustom: string;
+    customInputPlaceholder: string;
+    customAddBtn: string;
+    customEmpty: string;
+    customBadge: string;
+    doneBtn: string;
+  };
+  troll: {
+    cardTitle: string;
+    cardSubtitle: string;
+    cardDesc: string;
+    statusCheckedToday: (time: string) => string;
+    statusWaitingToday: (time: string, weatherLabel: string) => string;
+    statusTomorrow: (time: string) => string;
+    timeLabel: string;
+    testRandomBtn: string;
+    ctxRain: string;
+    ctxCold: string;
+    ctxWind: string;
+    ctxSun: string;
+    ctxGeneral: string;
+    weatherTagRain: string;
+    weatherTagCold: string;
+    weatherTagWind: string;
+    weatherTagSun: string;
+    weatherTagGeneral: string;
+  };
+  weekdaysShort: string[]; // Mon..Sun
+}
+
+export const TRANSLATIONS: Record<Language, Translations> = {
+  tr: {
+    appName: 'Emin misin?',
+    appTagline: 'Evden çıkış kontrol asistanı',
+    tabs: {
+      home: 'Anasayfa',
+      history: 'Geçmiş',
+      staySafe: 'Güvende kal',
+      profile: 'Profil',
+    },
+    onboarding: {
+      step1Title: 'Evden çıkmadan son bir kontrol her zaman iyi hissettirir.',
+      step1Body:
+        'Kapı, ocak, klima, anahtar, cüzdan... Çıkmadan tek dokunuşla onayla, 10 dakika sonra kafanda tekrar tekrar kontrol etme.',
+      step2Title: 'Şüphe ettiğinde geri bak, için rahat etsin.',
+      step2Body:
+        'Her kontrol saat damgasıyla — istersen fotoğraf kanıtıyla — sadece kendi cihazında kaydedilir. Hesap yok, bulut yok.',
+      step2NameLabel: 'Sana nasıl hitap edelim? (İsteğe bağlı)',
+      step2NamePlaceholder: 'Örn. Ali, Deniz...',
+      step3Title: 'İlk günlük çıkış listeni seç',
+      step3Body:
+        'Hazır maddelerden kullanmak istediklerini açık bırak. Sonradan istediğin zaman yeni madde ve senaryo ekleyebilirsin.',
+      next: 'Devam et',
+      back: 'Geri',
+      skip: 'Atla',
+      startUsing: 'Başlayalım',
+      privacyNote: 'Tüm verilerin yalnızca cihazında saklanır.',
+    },
+    home: {
+      greetingNamed: (name) => `Merhaba ${name}, çıkmadan emin olalım`,
+      greetingDefault: 'Çıkmadan önce son bir kontrol',
+      subtitleCalm: 'Küçük bir kontrol, daha huzurlu bir gün.',
+      subtitleFriendly: 'Sonra sokakta "kapıyı kilitledim mi?" diye durmayalım.',
+      subtitleTroll: 'Bir anne sözü der ki: kapıya ocağa bakmadan fırlama yavrum!',
+      progressLabel: (done, total) => `${done} / ${total} tamamlandı`,
+      readyButton: 'Evet, hazırım!',
+      readyHint: (remaining) =>
+        remaining === 1 ? '1 kontrol kaldı' : `${remaining} kontrol kaldı`,
+      addItem: 'Madde ekle',
+      manageScenarios: 'Senaryolar',
+      addPhoto: 'Kanıt',
+      photoAdded: 'Fotoğraf',
+      criticalBadge: 'Kritik',
+      peaceTitle: 'İçin rahat olsun.',
+      peaceSubtitleCalm: (time, count) =>
+        `Saat ${time} itibarıyla ${count} kontrolün tamamını kaydettin. Güzel bir gün seni bekliyor.`,
+      peaceSubtitleFriendly: (time, count) =>
+        `Evet kardeşim, saat ${time}'de ${count} maddenin hepsini kontrol ettin. Geri dönmene gerek yok!`,
+      peaceSubtitleTroll: (time, count) =>
+        `Aferin yavrum! Saat ${time}'de ${count} maddenin hepsine baktın — anne onayı tam, arkana bakmadan yürü!`,
+      peaceQuote: '“Güzel günler, emin çıkanlarla başlar.”',
+      startNewDeparture: 'Yeni çıkış başlat',
+      viewHistory: 'Geçmişe bak',
+      checkedAt: (time) => `${time}`,
+      emptyScenario: 'Bu senaryoda henüz aktif madde yok. Aşağıdan yeni bir madde ekle.',
+      photoChoiceTitle: 'Fotoğraf kanıtı',
+      photoChoiceBody: 'İçin tamamen rahat olsun diye anlık bir kanıt iliştirebilirsin.',
+      takePhoto: 'Fotoğraf çek',
+      pickGallery: 'Galeriden seç',
+      removePhoto: 'Fotoğrafı kaldır',
+      viewPhoto: 'Fotoğrafı büyüt',
+      cancel: 'Vazgeç',
+      cameraDeniedTitle: 'Kamera izni gerekli',
+      cameraDeniedBody:
+        'Fotoğraf kanıtı çekmek için cihaz ayarlarından kamera erişimine izin vermen gerekiyor.',
+      editItem: 'Düzenle',
+      checkAll: 'Hepsini onayla',
+      doneEditing: 'Bitti',
+    },
+    celebration: {
+      badge: 'Her şey kontrol altında',
+      title: 'Harika!',
+      subtitleCalm: 'Emin adımlarla harika bir güne. Şüphe edersen geçmişin her zaman burada.',
+      subtitleFriendly: 'Hepsi tamam! Şimdi kafan rahat şekilde kapıdan çıkabilirsin.',
+      subtitleTroll: 'Anne onayı alındı! Kapı, ocak tamam; artık yolda "acaba?" demek yasak.',
+      itemsConfirmed: (count) => `${count} kontrol saat damgasıyla kaydedildi`,
+      cta: 'Yola çık!',
+      footer: 'İyi bir gün seni bekliyor ♡',
+    },
+    history: {
+      title: 'Geçmiş',
+      subtitle: 'Şüphe ettiğinde geri bak. Geçmiş, iç huzurun için burada.',
+      today: 'Bugün',
+      yesterday: 'Dün',
+      checksCount: (count) => `${count} kontrol`,
+      allScenarios: 'Tümü',
+      proofTag: 'Kanıtlı',
+      emptyTitle: 'Henüz kayıtlı çıkış yok',
+      emptyBody:
+        'Anasayfa’dan ilk çıkış kontrolünü tamamladığında tüm kayıtların saat damgasıyla burada görünecek.',
+      quote: 'Küçük kontroller, büyük özgürlükler.',
+      completedAt: (time) => `Çıkış ${time}`,
+    },
+    staySafe: {
+      title: 'Güvende kal',
+      subtitle: 'Ev radarı, nazik hatırlatmalar ve son kanıtların tek yerde.',
+      statusSafe: 'Son çıkışın doğrulandı',
+      statusSafeBody: (time) => `Saat ${time}'de tüm kontrollerin kaydedildi. İçin rahat olsun.`,
+      statusPending: 'Henüz aktif çıkış kaydı yok',
+      statusPendingBody: 'Evden çıkmadan önce Anasayfa’daki listeni kontrol edebilirsin.',
+      radarTitle: 'Ev Radarı (Konum Hatırlatıcısı)',
+      radarDesc:
+        'Evden uzaklaştığında kontrol yapmadıysan nazikçe uyarır; yakın zamanda kontrol ettiysen içini rahatlatır. Eve dönünce listeni sıfırlar.',
+      radarActive: 'Aktif',
+      radarInactive: 'Kapalı',
+      setCurrentLocation: 'Mevcut konumu evim yap',
+      updateLocation: 'Ev konumunu güncelle',
+      locationSaved: (lat, lng) => `Ev konumu kayıtlı (${lat}, ${lng})`,
+      locationNotSet: 'Henüz ev konumu seçilmedi',
+      radiusLabel: (meters) => `Uyarı yarıçapı: ${meters} m`,
+      simulateExit: 'Evden çıkışı test et',
+      simulateEnter: 'Eve dönüşü test et',
+      simulateHint:
+        'Gerçek cihazda arka plan konum izniyle otomatik çalışır. Expo Go veya web önizlemede bu butonlarla anında test edebilirsin.',
+      lastRadarEvent: (kind, time, outcome) =>
+        `Son radar olayı (${time}): ${kind === 'exit' ? 'Evden çıkış' : 'Eve dönüş'} — ${outcome}`,
+      outcomeReminded: 'Hatırlatma gönderildi',
+      outcomeReassured: 'İç rahatlatma onayı gönderildi',
+      outcomeReset: 'Liste yeni çıkışa sıfırlandı',
+      locationDeniedTitle: 'Konum izni gerekli',
+      locationDeniedBody:
+        'Ev konumunu belirlemek ve evden ayrıldığında hatırlatma göndermek için konum iznine ihtiyacımız var.',
+      routinesTitle: 'Saatlik Hatırlatma Rutinleri',
+      routinesDesc: 'Her gün veya belirlediğin günlerde çıkmadan önce nazik yerel bildirim al.',
+      addRoutine: 'Rutin ekle',
+      noRoutines: 'Henüz kurulu hatırlatma yok.',
+      everyDay: 'Her gün',
+      weekdaysLabel: 'Hafta içi',
+      weekendsLabel: 'Hafta sonu',
+      recentProofsTitle: 'Son Fotoğraf Kanıtları',
+      recentProofsDesc: 'Ocak, kapı ve kritik kontrollerin en güncel kanıtları.',
+      noProofs:
+        'Henüz fotoğraf kanıtı eklemedin. Anasayfa’da herhangi bir maddenin kamera ikonuna dokunarak ekleyebilirsin.',
+      bannerDismiss: 'Tamam',
+      notifDeniedTitle: 'Bildirim izni gerekli',
+      notifDeniedBody:
+        'Hatırlatma gönderebilmemiz için cihaz ayarlarından bildirimlere izin vermen gerekiyor.',
+      segWidget: 'Widget',
+      segAuto: 'Otomasyon',
+      segWeatherProof: 'Hava & Kanıt',
+      testToolsToggle: 'Test araçları',
+    },
+    profile: {
+      title: 'Profil',
+      subtitle: 'Huzur istatistiklerin, görünüm ve gizlilik tercihlerin.',
+      statsTitle: 'Huzur İstatistiklerin',
+      statDepartures: 'Huzurlu çıkış',
+      statChecks: 'Toplam kontrol',
+      statStreak: 'Günlük seri',
+      statPhotos: 'Fotoğraf kanıtı',
+      streakUnit: 'gün',
+      appearanceSection: 'Görünüm & Dil',
+      themeLabel: 'Tema',
+      themeLight: 'Açık',
+      themeDark: 'Koyu',
+      themeSystem: 'Sistem',
+      languageLabel: 'Uygulama dili',
+      toneSection: 'Bildirim & Mesaj Tonu',
+      toneCalm: 'Sakin & Huzurlu',
+      toneCalmShort: 'Sakin',
+      toneCalmDesc: 'Yumuşak, minimal ve güven veren mesajlar.',
+      toneFriendly: 'Samimi & Esprili',
+      toneFriendlyShort: 'Samimi',
+      toneFriendlyDesc: '“Evet kardeşim, kilitledin rahat ol!” tarzı sıcak mesajlar.',
+      toneTroll: 'Anne Sözü & Troll',
+      toneTrollShort: 'Anne Sözü 💅',
+      toneTrollDesc: '“Bir anne sözü der ki: yavrum üşüteceksin!” tarzı troll atasözlü dürtmeler.',
+      soundSection: 'Bildirim Sesi (Dokun & Dinle)',
+      soundSectionHint: 'Bir sese dokunduğunda anında önizler ve bildirimlerinde o sesi kullanır.',
+      itemCheckSoundsLabel: 'Kontrol tiklerinde akıllı ses efekti',
+      itemCheckSoundsDesc: 'Kapıda kilit, anahtarda şıngırtı, evcil hayvanda kedi miyavı çalar.',
+      privacySection: 'Gizlilik & Fotoğraf Temizliği',
+      photoRetentionLabel: 'Fotoğraf kanıtlarını saklama süresi',
+      retention7: '7 gün',
+      retention30: '30 gün',
+      retentionNever: 'Süresiz',
+      localOnlyBadge: '%100 Cihazda Saklanır',
+      localOnlyDesc:
+        'Kontrol geçmişin, ev konumun ve çektiğin fotoğraflar hiçbir sunucuya gönderilmez. Reklam ve üyelik yoktur.',
+      nameLabel: 'İsim / Hitap',
+      namePlaceholder: 'İsmini yaz (isteğe bağlı)',
+      saveName: 'Kaydet',
+      replayOnboarding: 'Karşılama turunu tekrar gör',
+      clearHistory: 'Geçmişi ve kanıtları temizle',
+      clearHistoryConfirmTitle: 'Geçmiş silinsin mi?',
+      clearHistoryConfirmBody:
+        'Tüm kontrol geçmişin ve fotoğraf kanıtların kalıcı olarak silinecek. Kontrol listelerin korunur.',
+      confirmDelete: 'Evet, temizle',
+      cancel: 'Vazgeç',
+      footerNote: 'Emin misin? v1.0 • Daha az endişe, daha fazla yaşam ♡',
+    },
+    modals: {
+      newItemTitle: 'Yeni kontrol maddesi',
+      editItemTitle: 'Maddeyi düzenle',
+      itemTitleLabel: 'Kontrol sorusu',
+      itemTitlePlaceholder: 'Örn. Ütünün fişini çektin mi?',
+      itemSubtitleLabel: 'Kısa motivasyon notu',
+      itemSubtitlePlaceholder: 'Örn. Güvenli bir ev için son bakış.',
+      itemPastLabel: 'Geçmiş kaydı metni',
+      itemPastPlaceholder: 'Örn. Ütü fişi çekildi',
+      criticalToggle: 'Kritik madde (Fotoğraf kanıtı öner)',
+      criticalToggleDesc: 'Listede hızlı fotoğraf kanıtı kısayolu belirgin görünür.',
+      iconLabel: 'İkon seç',
+      save: 'Kaydet',
+      delete: 'Sil',
+      cancel: 'Vazgeç',
+      scenariosTitle: 'Çıkış Senaryoları',
+      newScenarioPlaceholder: 'Yeni senaryo adı (örn. Spor, Yazlık)',
+      addScenario: 'Senaryo ekle',
+      activeTag: 'Aktif',
+      builtInTag: 'Hazır',
+      newRoutineTitle: 'Yeni hatırlatma rutini',
+      routineLabelInput: 'Hatırlatma başlığı',
+      routineLabelPlaceholder: 'Örn. Sabah işe çıkış',
+      routineTimeLabel: 'Saat',
+      routineDaysLabel: 'Günler',
+      routineScenarioLabel: 'Bağlı senaryo',
+      photoProofTitle: 'Fotoğraf kanıtı',
+      close: 'Kapat',
+    },
+    weather: {
+      smartTag: 'Senin için düşündü',
+      cardTitle: 'Akıllı Hava Durumu Önerisi',
+      cardSubtitle: 'Unutma, senin için düşünür (Open-Meteo)',
+      cardDesc:
+        'Ev konumundaki günlük yağış, akşam serinliği, rüzgar ve güneşe göre çıkış listene otomatik akıllı maddeler ekler. API anahtarı gerekmez.',
+      eveningTemp: (temp) => `Akşam ${temp}°C`,
+      rainChance: (pct) => `Yağış %${pct}`,
+      refreshBtn: 'Hava durumunu yenile',
+      refreshing: 'Güncelleniyor...',
+      calmDayHint: 'Bugün hava sakin; ekstra hava uyarısı yok.',
+      simulatedBadge: 'Test Senaryosu',
+      liveBadge: 'Canlı • Open-Meteo',
+      testLabel: 'Hava önerilerini anında test et:',
+      simRain: '🌧️ Yağmur',
+      simCold: '🧥 Akşam 8°C',
+      simWind: '💨 Rüzgar',
+      simSun: '☀️ Güneş',
+      backToLive: 'Canlıya dön',
+      dismissSuggestion: 'Bugünlük gizle',
+      restoreDismissed: 'Gizlenen önerileri göster',
+    },
+    widget: {
+      cardTitle: 'Kilit & Ana Ekran Widget’ı',
+      cardSubtitle: 'Uygulamayı açmadan 0.5 saniyede için rahat etsin',
+      badgeNative: 'Native Aktif',
+      badgeLivePreview: 'Canlı Önizleme',
+      tabLockScreen: 'Kilit Ekranı',
+      tabHomeScreen: 'Ana Ekran',
+      instantReliefTitle: 'Tek bakışta huzur',
+      instantReliefDesc:
+        'Evden çıkıp kontrolü tamamladığın an kilit ekranın ve ana ekran widget’ın saat damgasıyla otomatik güncellenir.',
+      showWeatherLabel: 'Widget’ta hava önerisini göster',
+      showWeatherDesc: 'Yağış veya soğuk akşam uyarısını tek satırda widget’a ekler.',
+      syncNow: 'Widget’ı şimdi güncelle',
+      lastSynced: (time) => `Son eşitleme: ${time}`,
+      setupHint:
+        'Gerçek cihazda Expo Development/Production build ile iOS Kilit Ekranı, iOS Ana Ekran ve Android Ana Ekran widget galerisinde "Emin misin?" olarak görünür.',
+      syncedBannerTitle: 'Widget güncellendi ✓',
+      syncedBannerBody: 'Kilit ekranı ve ana ekran widget verisi son kontrol durumunla eşitlendi.',
+    },
+    optionalChecks: {
+      buttonLabel: 'Özelleştir',
+      modalTitle: 'Listeyi Özelleştir',
+      modalSubtitle: (scenarioName) =>
+        `"${scenarioName}" için varsayılan veya opsiyonel tüm maddeleri tek dokunuşla açıp kapatabilir, kendi maddeni ekleyebilirsin.`,
+      activeCount: (count) => `${count} aktif`,
+      catAll: 'Tümü',
+      catDefaults: '📌 Varsayılanlar',
+      catSelfCare: '💧 Sağlık & Bakım',
+      catPetsPlants: '🐾 Dostlar & Bitki',
+      catHomeCare: '🏠 Ev Düzeni',
+      catBagPrep: '🎒 Çanta',
+      catCustom: '✨ Benimkiler',
+      customInputPlaceholder: 'Kendi opsiyonel kontrolünü yaz (örn. Lens suyu aldın mı?)',
+      customAddBtn: 'Ekle & Aç',
+      customEmpty: 'Henüz kendi opsiyonel maddeni eklemedin. Yukarıdan hemen ekleyip istediğin gün açıp kapatabilirsin.',
+      customBadge: 'Senin madden',
+      doneBtn: 'Tamam',
+    },
+    troll: {
+      cardTitle: 'Anne Sözü & Troll Bildirimleri',
+      cardSubtitle: 'Bugün girmediysen + hava durumuna göre dürter',
+      cardDesc:
+        'O gün uygulamaya girip kontrol yapmadıysan ve dışarıda yağmur, soğuk ya da rüzgar varsa anne sözü veya troll atasözüyle bildirim atar. Kontrolünü yapınca yarına ertelenir.',
+      statusCheckedToday: (time) => `Bugün kontrol yaptın ✓ Sonraki dürtme yarın ${time}`,
+      statusWaitingToday: (time, weatherLabel) =>
+        `Bugün henüz girmedin • ${time} (${weatherLabel})`,
+      statusTomorrow: (time) => `Sonraki anne radarı: Yarın ${time}`,
+      timeLabel: 'Dürtme saati',
+      testRandomBtn: 'Rastgele Anne Sözü / Troll At',
+      ctxRain: '🌧️ Yağmur',
+      ctxCold: '🧥 Soğuk',
+      ctxWind: '💨 Rüzgar',
+      ctxSun: '☀️ Güneş',
+      ctxGeneral: '🚪 Genel',
+      weatherTagRain: 'Yağmur uyarılı',
+      weatherTagCold: 'Akşam serinliği',
+      weatherTagWind: 'Rüzgarlı',
+      weatherTagSun: 'Güneşli',
+      weatherTagGeneral: 'Genel kontrol',
+    },
+    weekdaysShort: ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'],
+  },
+
+  en: {
+    appName: 'Are You Sure?',
+    appTagline: 'Your calm departure checklist',
+    tabs: {
+      home: 'Home',
+      history: 'History',
+      staySafe: 'Stay Safe',
+      profile: 'Profile',
+    },
+    onboarding: {
+      step1Title: 'One calm check before leaving always feels good.',
+      step1Body:
+        'Door, stove, AC, keys, wallet... Confirm everything with a tap before heading out, instead of worrying ten minutes later.',
+      step2Title: 'Look back whenever doubt creeps in.',
+      step2Body:
+        'Every check is timestamped — with optional photo proof — stored strictly on your device. No account, no cloud.',
+      step2NameLabel: 'What should we call you? (Optional)',
+      step2NamePlaceholder: 'e.g. Alex, Sam...',
+      step3Title: 'Pick your daily departure checks',
+      step3Body:
+        'Keep the items that matter to you enabled. You can customize items and add new scenarios anytime.',
+      next: 'Continue',
+      back: 'Back',
+      skip: 'Skip',
+      startUsing: "Let's begin",
+      privacyNote: 'All your data stays private on this device.',
+    },
+    home: {
+      greetingNamed: (name) => `Hi ${name}, ready to head out?`,
+      greetingDefault: 'One last check before you leave',
+      subtitleCalm: 'A small check for a much calmer day.',
+      subtitleFriendly: 'So you never freeze halfway down the street wondering.',
+      subtitleTroll: 'As every mom says: check the locks before rushing out, sweetheart!',
+      progressLabel: (done, total) => `${done} of ${total} checked`,
+      readyButton: "Yes, I'm ready!",
+      readyHint: (remaining) =>
+        remaining === 1 ? '1 check left' : `${remaining} checks left`,
+      addItem: 'Add item',
+      manageScenarios: 'Scenarios',
+      addPhoto: 'Proof',
+      photoAdded: 'Photo',
+      criticalBadge: 'Critical',
+      peaceTitle: 'Peace of mind, confirmed.',
+      peaceSubtitleCalm: (time, count) =>
+        `You logged all ${count} checks at ${time}. Enjoy a calm day ahead.`,
+      peaceSubtitleFriendly: (time, count) =>
+        `Relax — you checked all ${count} items at ${time}. No turning back needed!`,
+      peaceSubtitleTroll: (time, count) =>
+        `Good job, sweetheart! All ${count} checks logged at ${time} — Mom approves, walk out proud!`,
+      peaceQuote: '“Good days start with confident departures.”',
+      startNewDeparture: 'Start new departure',
+      viewHistory: 'View history',
+      checkedAt: (time) => `${time}`,
+      emptyScenario: 'No active items in this scenario yet. Add one below.',
+      photoChoiceTitle: 'Photo proof',
+      photoChoiceBody: 'Attach a quick snapshot for total peace of mind.',
+      takePhoto: 'Take photo',
+      pickGallery: 'Choose from library',
+      removePhoto: 'Remove photo',
+      viewPhoto: 'View photo',
+      cancel: 'Cancel',
+      cameraDeniedTitle: 'Camera permission needed',
+      cameraDeniedBody:
+        'Please enable camera access in device settings to capture optional photo proofs.',
+      editItem: 'Edit',
+      checkAll: 'Check all',
+      doneEditing: 'Done',
+    },
+    celebration: {
+      badge: 'Everything is under control',
+      title: 'Awesome!',
+      subtitleCalm: 'Step out with confidence. Your timestamped history is always right here.',
+      subtitleFriendly: 'All locked down! Head out and enjoy your day worry-free.',
+      subtitleTroll: 'Mom-approved! Locks and stove confirmed — zero worrying allowed on the road.',
+      itemsConfirmed: (count) => `${count} checks saved with timestamps`,
+      cta: 'Head out!',
+      footer: 'A great day is waiting for you ♡',
+    },
+    history: {
+      title: 'History',
+      subtitle: 'Check back whenever doubt strikes. Your calm log lives here.',
+      today: 'Today',
+      yesterday: 'Yesterday',
+      checksCount: (count) => `${count} checks`,
+      allScenarios: 'All',
+      proofTag: 'Photo',
+      emptyTitle: 'No departures logged yet',
+      emptyBody:
+        'Complete your first checklist on Home and every timestamped check will appear right here.',
+      quote: 'Small checks, big freedom.',
+      completedAt: (time) => `Left at ${time}`,
+    },
+    staySafe: {
+      title: 'Stay Safe',
+      subtitle: 'Home radar, gentle routines, and your latest photo proofs.',
+      statusSafe: 'Latest departure confirmed',
+      statusSafeBody: (time) => `All checks were logged at ${time}. Rest easy.`,
+      statusPending: 'No active departure logged yet',
+      statusPendingBody: 'Run through your checklist on Home before heading out.',
+      radarTitle: 'Home Radar (Geofencing)',
+      radarDesc:
+        'Gently reminds you if you leave home without checking — or reassures you if you just checked. Resets your checklist when you return.',
+      radarActive: 'Active',
+      radarInactive: 'Off',
+      setCurrentLocation: 'Set current location as Home',
+      updateLocation: 'Update home location',
+      locationSaved: (lat, lng) => `Home saved (${lat}, ${lng})`,
+      locationNotSet: 'No home location saved yet',
+      radiusLabel: (meters) => `Trigger radius: ${meters} m`,
+      simulateExit: 'Simulate leaving home',
+      simulateEnter: 'Simulate returning home',
+      simulateHint:
+        'Runs automatically in the background on native dev builds. Use these buttons to test instant behavior in Expo Go or Web.',
+      lastRadarEvent: (kind, time, outcome) =>
+        `Last radar event (${time}): ${kind === 'exit' ? 'Left home' : 'Returned home'} — ${outcome}`,
+      outcomeReminded: 'Reminder sent',
+      outcomeReassured: 'Reassurance sent',
+      outcomeReset: 'Checklist reset for next departure',
+      locationDeniedTitle: 'Location permission needed',
+      locationDeniedBody:
+        'We need location access to save your home zone and remind you when you leave.',
+      routinesTitle: 'Scheduled Routines',
+      routinesDesc: 'Get a gentle local reminder on your chosen departure days and times.',
+      addRoutine: 'Add routine',
+      noRoutines: 'No scheduled reminders yet.',
+      everyDay: 'Every day',
+      weekdaysLabel: 'Weekdays',
+      weekendsLabel: 'Weekends',
+      recentProofsTitle: 'Recent Photo Proofs',
+      recentProofsDesc: 'Quick glance at your latest stove, door, and critical item snapshots.',
+      noProofs:
+        'No photo proofs yet. Tap the camera button on any item on Home to attach one.',
+      bannerDismiss: 'Got it',
+      notifDeniedTitle: 'Notification permission needed',
+      notifDeniedBody:
+        'Please allow notifications in your device settings to receive departure reminders.',
+      segWidget: 'Widget',
+      segAuto: 'Automation',
+      segWeatherProof: 'Weather & Proofs',
+      testToolsToggle: 'Test tools',
+    },
+    profile: {
+      title: 'Profile',
+      subtitle: 'Your peace statistics, appearance, and local privacy settings.',
+      statsTitle: 'Your Peace Stats',
+      statDepartures: 'Calm departures',
+      statChecks: 'Total checks',
+      statStreak: 'Day streak',
+      statPhotos: 'Photo proofs',
+      streakUnit: 'days',
+      appearanceSection: 'Appearance & Language',
+      themeLabel: 'Theme',
+      themeLight: 'Light',
+      themeDark: 'Dark',
+      themeSystem: 'System',
+      languageLabel: 'App language',
+      toneSection: 'Notification & Message Tone',
+      toneCalm: 'Calm & Gentle',
+      toneCalmShort: 'Calm',
+      toneCalmDesc: 'Soft, minimal, and reassuring messages.',
+      toneFriendly: 'Warm & Playful',
+      toneFriendlyShort: 'Playful',
+      toneFriendlyDesc: 'Friendly, lighthearted nudges like “Relax, you nailed it!”.',
+      toneTroll: 'Mom Proverb & Troll',
+      toneTrollShort: 'Mom Mode 💅',
+      toneTrollDesc: 'Playful “As every mom says, you’ll catch a cold!” weather-aware proverbs.',
+      soundSection: 'Notification Sound (Tap to Preview)',
+      soundSectionHint: 'Tap any sound to preview it live and set it for your reminders.',
+      itemCheckSoundsLabel: 'Smart item check sound effects',
+      itemCheckSoundsDesc: 'Plays lock click for doors, jingle for keys, meow for pets.',
+      privacySection: 'Privacy & Photo Cleanup',
+      photoRetentionLabel: 'Keep photo proofs for',
+      retention7: '7 days',
+      retention30: '30 days',
+      retentionNever: 'Forever',
+      localOnlyBadge: '100% On-Device Storage',
+      localOnlyDesc:
+        'Your checklist history, home coordinates, and photo proofs never leave your device. No ads, no accounts.',
+      nameLabel: 'Your name',
+      namePlaceholder: 'Enter your name (optional)',
+      saveName: 'Save',
+      replayOnboarding: 'Replay welcome tour',
+      clearHistory: 'Clear history & photo proofs',
+      clearHistoryConfirmTitle: 'Clear all history?',
+      clearHistoryConfirmBody:
+        'All departure history and saved proof photos will be permanently deleted. Your checklists stay intact.',
+      confirmDelete: 'Yes, clear all',
+      cancel: 'Cancel',
+      footerNote: 'Are You Sure? v1.0 • Less worry, more living ♡',
+    },
+    modals: {
+      newItemTitle: 'New checklist item',
+      editItemTitle: 'Edit item',
+      itemTitleLabel: 'Check question',
+      itemTitlePlaceholder: 'e.g. Did you unplug the iron?',
+      itemSubtitleLabel: 'Short reassuring note',
+      itemSubtitlePlaceholder: 'e.g. One quick glance for a safe home.',
+      itemPastLabel: 'History log label',
+      itemPastPlaceholder: 'e.g. Iron unplugged',
+      criticalToggle: 'Critical item (highlight photo proof)',
+      criticalToggleDesc: 'Highlights the quick photo proof button on this item.',
+      iconLabel: 'Choose icon',
+      save: 'Save',
+      delete: 'Delete',
+      cancel: 'Cancel',
+      scenariosTitle: 'Departure Scenarios',
+      newScenarioPlaceholder: 'New scenario name (e.g. Gym, Cabin)',
+      addScenario: 'Add scenario',
+      activeTag: 'Active',
+      builtInTag: 'Preset',
+      newRoutineTitle: 'New reminder routine',
+      routineLabelInput: 'Reminder title',
+      routineLabelPlaceholder: 'e.g. Morning commute',
+      routineTimeLabel: 'Time',
+      routineDaysLabel: 'Days',
+      routineScenarioLabel: 'Linked scenario',
+      photoProofTitle: 'Photo proof',
+      close: 'Close',
+    },
+    weather: {
+      smartTag: 'Smart weather',
+      cardTitle: 'Smart Weather Suggestions',
+      cardSubtitle: 'Thinking ahead for you (Open-Meteo)',
+      cardDesc:
+        'Checks rain chance, evening temperature drop, wind, and sun at your home location to add timely checklist cards automatically. Free & key-free.',
+      eveningTemp: (temp) => `Tonight ${temp}°C`,
+      rainChance: (pct) => `Rain ${pct}%`,
+      refreshBtn: 'Refresh forecast',
+      refreshing: 'Updating...',
+      calmDayHint: 'Calm weather today — no extra weather reminders needed.',
+      simulatedBadge: 'Test Scenario',
+      liveBadge: 'Live • Open-Meteo',
+      testLabel: 'Test smart weather cards instantly:',
+      simRain: '🌧️ Rain',
+      simCold: '🧥 8°C Tonight',
+      simWind: '💨 Wind',
+      simSun: '☀️ Sunny',
+      backToLive: 'Back to live',
+      dismissSuggestion: 'Dismiss today',
+      restoreDismissed: 'Show dismissed suggestions',
+    },
+    widget: {
+      cardTitle: 'Lock & Home Screen Widget',
+      cardSubtitle: 'Instant peace of mind in 0.5 seconds without opening the app',
+      badgeNative: 'Native Active',
+      badgeLivePreview: 'Live Preview',
+      tabLockScreen: 'Lock Screen',
+      tabHomeScreen: 'Home Screen',
+      instantReliefTitle: 'Reassurance at a glance',
+      instantReliefDesc:
+        'As soon as you complete your departure checks, your Lock Screen and Home Screen widgets update automatically with your timestamp.',
+      showWeatherLabel: 'Show weather hint on widget',
+      showWeatherDesc: 'Includes rain or evening chill alerts as a compact widget line.',
+      syncNow: 'Sync widget now',
+      lastSynced: (time) => `Last synced: ${time}`,
+      setupHint:
+        'On native Expo Development/Production builds, add "Are You Sure?" directly from the iOS Lock/Home Screen or Android widget gallery.',
+      syncedBannerTitle: 'Widget synced ✓',
+      syncedBannerBody: 'Lock Screen and Home Screen widget snapshot updated with your latest status.',
+    },
+    optionalChecks: {
+      buttonLabel: 'Customize',
+      modalTitle: 'Customize Checklist',
+      modalSubtitle: (scenarioName) =>
+        `Toggle default or optional checks on/off for "${scenarioName}", or add your own reusable items.`,
+      activeCount: (count) => `${count} active`,
+      catAll: 'All',
+      catDefaults: '📌 Defaults',
+      catSelfCare: '💧 Self-Care',
+      catPetsPlants: '🐾 Pets & Plants',
+      catHomeCare: '🏠 Home Care',
+      catBagPrep: '🎒 Bag & Prep',
+      catCustom: '✨ Mine',
+      customInputPlaceholder: 'Add your own toggle (e.g. Did you pack contact solution?)',
+      customAddBtn: 'Add & On',
+      customEmpty: 'No custom toggles yet. Add one above so you can switch it on or off anytime.',
+      customBadge: 'Yours',
+      doneBtn: 'Done',
+    },
+    troll: {
+      cardTitle: 'Mom Proverbs & Troll Alerts',
+      cardSubtitle: 'Weather-aware nudges if you skip today',
+      cardDesc:
+        'If you have not checked in today and rain, chill, or wind hits outside, sends a playful mom-proverb nudge. Automatically shifts to tomorrow once you check in.',
+      statusCheckedToday: (time) => `Checked in today ✓ Next nudge tomorrow at ${time}`,
+      statusWaitingToday: (time, weatherLabel) =>
+        `Not checked in yet • Today ${time} (${weatherLabel})`,
+      statusTomorrow: (time) => `Next mom radar: Tomorrow at ${time}`,
+      timeLabel: 'Nudge time',
+      testRandomBtn: 'Send Random Mom Proverb',
+      ctxRain: '🌧️ Rain',
+      ctxCold: '🧥 Cold',
+      ctxWind: '💨 Wind',
+      ctxSun: '☀️ Sun',
+      ctxGeneral: '🚪 General',
+      weatherTagRain: 'Rain alert',
+      weatherTagCold: 'Chilly evening',
+      weatherTagWind: 'Windy',
+      weatherTagSun: 'Sunny',
+      weatherTagGeneral: 'General check',
+    },
+    weekdaysShort: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+  },
+};
