@@ -6,8 +6,9 @@ name: iOS → TestFlight
 on:
   workflow_dispatch:
   push:
-    tags:
-      - "v*"
+    branches: [main]
+    tags: ["v*"]
+    paths: [".github/workflows/testflight.yml"]
 
 jobs:
   testflight:
@@ -18,13 +19,13 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -38,6 +39,18 @@ jobs:
         run: |
           echo "ASC_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
           printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+
+      - name: Register a device (Apple requires at least one for signing)
+        run: |
+          cat > "$RUNNER_TEMP/asc_api_key.json" <<JSON
+          {"key_id": "$ASC_KEY_ID", "issuer_id": "$ASC_ISSUER_ID", "key_filepath": "$ASC_KEY_PATH", "in_house": false}
+          JSON
+          command -v fastlane >/dev/null || sudo gem install fastlane --no-document
+          fastlane run register_device \
+            name:"CI placeholder" \
+            udid:"00008030-001A2B3C4D5E6F70" \
+            platform:"ios" \
+            api_key_path:"$RUNNER_TEMP/asc_api_key.json"
 
       - name: Generate iOS project
         run: npx expo prebuild --platform ios --clean
