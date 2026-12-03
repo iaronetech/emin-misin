@@ -7,6 +7,13 @@ import {
 import { createWidget, type WidgetEnvironment } from 'expo-widgets';
 import type { WidgetSnapshotPayload } from '../src/types/models';
 
+// NSUserDefaults (iOS) cannot store null values; drop them before handing props to native.
+function withoutNulls<T extends object>(value: T): T {
+  return Object.fromEntries(
+    Object.entries(value).filter(([, v]) => v !== null && v !== undefined)
+  ) as T;
+}
+
 export const DEFAULT_ANDROID_WIDGET_SNAPSHOT: WidgetSnapshotPayload = {
   status: 'pending',
   appName: 'Emin misin?',
@@ -80,7 +87,7 @@ function DepartureStatusAndroidWidget(
 export const departureStatusAndroidWidget = createWidget<WidgetSnapshotPayload>(
   'DepartureStatusWidget',
   DepartureStatusAndroidWidget,
-  DEFAULT_ANDROID_WIDGET_SNAPSHOT
+  withoutNulls(DEFAULT_ANDROID_WIDGET_SNAPSHOT)
 );
 
 export default departureStatusAndroidWidget;
