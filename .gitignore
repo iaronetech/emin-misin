@@ -42,3 +42,7 @@ yarn-error.*
 
 # Netlify
 .netlify/
+
+# App Store Connect API key (CI)
+asc_api_key.p8
+*.p8
