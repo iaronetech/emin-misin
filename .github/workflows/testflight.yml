@@ -86,7 +86,7 @@ jobs:
           if ls "$RUNNER_TEMP"/certs/*.cer >/dev/null 2>&1; then
             CERT_ARG="cert_id:$(basename "$(ls "$RUNNER_TEMP"/certs/*.cer | head -1)" .cer)"
           fi
-          for ID in com.eminmisin.app com.eminmisin.app.ExpoWidgetsTarget; do
+          for ID in com.iaronetech.eminmisin com.iaronetech.eminmisin.ExpoWidgetsTarget; do
             NAME="CI AppStore $ID ${{ github.run_number }}"
             fastlane run get_provisioning_profile \
               api_key_path:"$RUNNER_TEMP/asc_api_key.json" \
@@ -97,7 +97,7 @@ jobs:
               output_path:"$RUNNER_TEMP/profiles" \
               filename:"$ID.mobileprovision"
           done
-          for T in Eminmisin:com.eminmisin.app ExpoWidgetsTarget:com.eminmisin.app.ExpoWidgetsTarget; do
+          for T in Eminmisin:com.iaronetech.eminmisin ExpoWidgetsTarget:com.iaronetech.eminmisin.ExpoWidgetsTarget; do
             fastlane run update_code_signing_settings \
               path:"ios/Eminmisin.xcodeproj" \
               targets:"${T%%:*}" \
@@ -134,8 +134,8 @@ jobs:
             <key>teamID</key><string>${APPLE_TEAM_ID}</string>
             <key>provisioningProfiles</key>
             <dict>
-              <key>com.eminmisin.app</key><string>CI AppStore com.eminmisin.app ${{ github.run_number }}</string>
-              <key>com.eminmisin.app.ExpoWidgetsTarget</key><string>CI AppStore com.eminmisin.app.ExpoWidgetsTarget ${{ github.run_number }}</string>
+              <key>com.iaronetech.eminmisin</key><string>CI AppStore com.iaronetech.eminmisin ${{ github.run_number }}</string>
+              <key>com.iaronetech.eminmisin.ExpoWidgetsTarget</key><string>CI AppStore com.iaronetech.eminmisin.ExpoWidgetsTarget ${{ github.run_number }}</string>
             </dict>
             <key>manageAppVersionAndBuildNumber</key><false/>
           </dict>
@@ -163,7 +163,7 @@ jobs:
                            key, algorithm="ES256", headers={"kid": os.environ["ASC_KEY_ID"], "typ": "JWT"})
           import json, urllib.parse
           H = {"Authorization": f"Bearer {tok}"}
-          for bid in ["com.eminmisin.app", "com.eminmisin.app.ExpoWidgetsTarget"]:
+          for bid in ["com.iaronetech.eminmisin", "com.iaronetech.eminmisin.ExpoWidgetsTarget"]:
               name = f"CI AppStore {bid} " + os.environ["GITHUB_RUN_NUMBER"]
               try:
                   q = urllib.parse.quote(name)
