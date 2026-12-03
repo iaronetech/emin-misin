@@ -42,5 +42,14 @@ jobs:
           print("== BUILDS (Emin Misin) ==")
           for b in get("builds?filter[app]=6842481484&sort=-uploadedDate&limit=5&fields[builds]=version,processingState,uploadedDate,expired")["data"]:
               a = b["attributes"]
-              print("build", a.get("version"), a.get("processingState"), a.get("uploadedDate"), "expired" if a.get("expired") else "")
+              bd = get(f"builds/{b['id']}/buildBetaDetail")["data"]["attributes"]
+              groups = [g["attributes"].get("name") for g in get(f"builds/{b['id']}/betaGroups")["data"]]
+              print("build", a.get("version"), a.get("processingState"), a.get("uploadedDate"), "expired" if a.get("expired") else "",
+                    "| internal:", bd.get("internalBuildState"), "| external:", bd.get("externalBuildState"), "| groups:", groups)
+          print("== BETA GROUPS ==")
+          for g in get("apps/6842481484/betaGroups")["data"]:
+              ga = g["attributes"]
+              testers = get(f"betaGroups/{g['id']}/betaTesters?limit=50")["data"]
+              print("group", ga.get("name"), "internal" if ga.get("isInternalGroup") else "external",
+                    "autoDistribute:", ga.get("hasAccessToAllBuilds"), "testers:", len(testers))
           PY
