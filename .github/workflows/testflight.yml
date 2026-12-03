@@ -1,5 +1,5 @@
 name: iOS → TestFlight
-# Bu dosya main'de değişince build otomatik başlar
+# Bu dosya main'de değişince build otomatik başlar.
 
 # Expo/EAS hesabı gerekmez: GitHub'ın macOS makinesinde build alınır,
 # archive geçici (ad-hoc) imzayla alınır, yükleme sırasında
