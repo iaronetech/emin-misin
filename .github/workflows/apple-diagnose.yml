@@ -60,7 +60,9 @@ jobs:
               print("group", ga.get("name"), "internal" if ga.get("isInternalGroup") else "external",
                     "allBuilds:", ga.get("hasAccessToAllBuilds"), "testers:", len(testers))
           print("== TESTFLIGHT CRASH REPORTS ==")
-          for c in tryget("apps/6842481484/betaFeedbackCrashSubmissions?limit=5")["data"]:
+          crashes = tryget("apps/6842481484/betaFeedbackCrashSubmissions?limit=5")["data"]
+          print("crash submissions:", len(crashes), "| screenshot feedback:", len(tryget("apps/6842481484/betaFeedbackScreenshotSubmissions?limit=5")["data"]))
+          for c in crashes:
               ca = c["attributes"]
               print("crash", ca.get("createdDate"), ca.get("deviceModel"), ca.get("osVersion"), "build:", ca.get("buildBundleId"))
               log = tryget(f"betaFeedbackCrashSubmissions/{c['id']}/crashLog").get("data") or {}
