@@ -97,6 +97,12 @@ jobs:
               output_path:"$RUNNER_TEMP/profiles" \
               filename:"$ID.mobileprovision"
           done
+          # Profillerdeki App Group yetkisini logla (teşhis için)
+          for f in "$RUNNER_TEMP"/profiles/*.mobileprovision; do
+            echo "== $(basename "$f")"
+            security cms -D -i "$f" > "$RUNNER_TEMP/p.plist"
+            /usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.security.application-groups" "$RUNNER_TEMP/p.plist" || echo "  (App Group yok)"
+          done
           for T in Eminmisin:com.iaronetech.eminmisin ExpoWidgetsTarget:com.iaronetech.eminmisin.ExpoWidgetsTarget; do
             fastlane run update_code_signing_settings \
               path:"ios/Eminmisin.xcodeproj" \
