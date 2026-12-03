@@ -116,7 +116,6 @@ jobs:
       - name: Archive
         working-directory: ios
         run: |
-          set -o pipefail
           xcodebuild archive \
             -workspace Eminmisin.xcworkspace \
             -scheme Eminmisin \
@@ -124,7 +123,17 @@ jobs:
             -destination "generic/platform=iOS" \
             -archivePath "$RUNNER_TEMP/Eminmisin.xcarchive" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            | tail -200
+            > "$RUNNER_TEMP/archive.log" 2>&1 || {
+              echo "::group::Hata satırları"
+              grep -nE "error|Error|ERROR|\[ExpoModulesJSI\]|\*\* ARCHIVE FAILED" "$RUNNER_TEMP/archive.log" | grep -v "warning:" | head -150
+              echo "::endgroup::"
+              echo "::group::ExpoModulesJSI script çıktısı"
+              grep -n -A60 "Build ExpoModulesJSI xcframework" "$RUNNER_TEMP/archive.log" | grep -vE "^\S+-\s+(cd|export) " | head -250
+              echo "::endgroup::"
+              tail -100 "$RUNNER_TEMP/archive.log"
+              exit 1
+            }
+            tail -30 "$RUNNER_TEMP/archive.log"
 
       - name: Upload to TestFlight
         run: |
