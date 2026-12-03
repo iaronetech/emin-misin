@@ -138,6 +138,15 @@ jobs:
               profile_name:"CI AppStore ${T#*:} ${{ github.run_number }}"
           done
 
+      # Widget JS paketini Xcode'un yaptığı gibi (login shell) önceden hazırla: sorun varsa hemen görünür
+      - name: Pre-build widget bundle
+        working-directory: ios
+        run: |
+          echo "node: $(command -v node) $(node -v)"
+          bash -l -c 'echo "login-shell node: $(command -v node) $(node -v 2>&1)"'
+          PODS_ROOT="$PWD/Pods" PROJECT_DIR="$PWD/Pods" \
+            bash -l -c '"$PODS_ROOT/../../node_modules/expo-widgets/scripts/xcode-build-bundle.sh"'
+
       - name: Archive
         working-directory: ios
         run: |
@@ -154,6 +163,9 @@ jobs:
               echo "::endgroup::"
               echo "::group::ExpoModulesJSI script çıktısı"
               grep -n -A60 "Build ExpoModulesJSI xcframework" "$RUNNER_TEMP/archive.log" | grep -vE "^\S+-\s+(cd|export) " | head -250
+              echo "::endgroup::"
+              echo "::group::ExpoWidgets Bundle script çıktısı"
+              grep -n -A80 "PhaseScriptExecution \[CP-User\]\\\\ Build\\\\ ExpoWidgets\\\\ Bundle" "$RUNNER_TEMP/archive.log" | grep -vE "^[0-9]+-\s+(export|cd) " | head -150
               echo "::endgroup::"
               tail -100 "$RUNNER_TEMP/archive.log"
               exit 1
