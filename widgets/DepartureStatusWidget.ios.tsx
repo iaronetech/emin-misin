@@ -1,4 +1,3 @@
-import React from 'react';
 import { HStack, Image, Spacer, Text, VStack } from '@expo/ui/swift-ui';
 import {
   containerBackground,
