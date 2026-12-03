@@ -12,7 +12,7 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.eminmisin.app",
+      "bundleIdentifier": "com.iaronetech.eminmisin",
       "infoPlist": {
         "NSCameraUsageDescription": "Evden çıkmadan önce kapı veya ocak için isteğe bağlı fotoğraf kanıtı çekmek için kamera erişimi kullanılır.",
         "NSPhotoLibraryUsageDescription": "Kontrol kaydına isteğe bağlı fotoğraf kanıtı eklemek için galeri erişimi kullanılır.",
@@ -75,8 +75,8 @@
       [
         "expo-widgets",
         {
-          "bundleIdentifier": "com.eminmisin.app.ExpoWidgetsTarget",
-          "groupIdentifier": "group.com.eminmisin.app",
+          "bundleIdentifier": "com.iaronetech.eminmisin.ExpoWidgetsTarget",
+          "groupIdentifier": "group.com.iaronetech.eminmisin",
           "enableAndroid": true,
           "widgets": [
             {
