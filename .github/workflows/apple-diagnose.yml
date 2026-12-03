@@ -39,4 +39,8 @@ jobs:
           print("== APPS (App Store Connect) ==")
           for a in get("apps?limit=200&fields[apps]=bundleId,name")["data"]:
               print(a["id"], a["attributes"].get("bundleId"), "|", a["attributes"].get("name"))
+          print("== BUILDS (Emin Misin) ==")
+          for b in get("builds?filter[app]=6842481484&sort=-uploadedDate&limit=5&fields[builds]=version,processingState,uploadedDate,expired")["data"]:
+              a = b["attributes"]
+              print("build", a.get("version"), a.get("processingState"), a.get("uploadedDate"), "expired" if a.get("expired") else "")
           PY
