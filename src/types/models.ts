@@ -92,6 +92,8 @@ export interface WeatherForecastSnapshot {
   uvIndexMax: number;
   weatherCode: number;
   isSimulated?: boolean;
+  /** True when no real position was available and the Istanbul default was used. */
+  isFallbackLocation?: boolean;
   simulationKind?: WeatherSuggestionKind | null;
 }
 

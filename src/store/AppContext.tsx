@@ -63,7 +63,7 @@ import {
   saveAppState,
   takeGeofenceEvents,
 } from '../services/storage';
-import { fetchOpenMeteoForecast } from '../services/weather';
+import { fetchOpenMeteoForecast, resolveWeatherLocation } from '../services/weather';
 import { pushWidgetSnapshot } from '../services/widgets';
 import { DARK_PALETTE, LIGHT_PALETTE, type ThemePalette } from '../theme/tokens';
 import type {
@@ -379,8 +379,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       state.preferences.notificationTone,
       state.trollReminders,
       state.sessions,
-      // Without a home location the forecast is only the Istanbul default.
-      state.weather.enabled && state.homeLocation.latitude != null
+      // The Istanbul default says nothing about the user's weather.
+      state.weather.enabled && !state.weather.snapshot?.isFallbackLocation
         ? state.weather.snapshot
         : null,
       state.preferences.notificationSound
@@ -414,7 +414,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     state.weather.enabled,
     state.weather.snapshot?.fetchedAt,
     state.weather.snapshot?.simulationKind,
-    state.homeLocation.latitude,
+    state.weather.snapshot?.isFallbackLocation,
   ]);
 
   const palette = useMemo<ThemePalette>(() => {
@@ -527,20 +527,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const lat = state.homeLocation.latitude ?? FALLBACK_COORDS.latitude;
-      const lng = state.homeLocation.longitude ?? FALLBACK_COORDS.longitude;
-      const hasHomeCoords =
-        state.homeLocation.latitude != null && state.homeLocation.longitude != null;
-      const locationLabel = hasHomeCoords
-        ? state.homeLocation.label ||
-          (state.preferences.language === 'en' ? 'My Home' : 'Evim')
-        : state.preferences.language === 'en'
-          ? FALLBACK_COORDS.labelEn
-          : FALLBACK_COORDS.labelTr;
-
       setWeatherLoading(true);
       try {
-        const forecast = await fetchOpenMeteoForecast(lat, lng, locationLabel);
+        const place = await resolveWeatherLocation(state.preferences.language, {
+          latitude: state.homeLocation.latitude,
+          longitude: state.homeLocation.longitude,
+        });
+        const forecast = await fetchOpenMeteoForecast(
+          place.latitude,
+          place.longitude,
+          place.label,
+          place.isFallback
+        );
         if (forecast) {
           setState((prev) => ({
             ...prev,
@@ -558,7 +556,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       state.weather.snapshot,
       state.homeLocation.latitude,
       state.homeLocation.longitude,
-      state.homeLocation.label,
       state.preferences.language,
     ]
   );

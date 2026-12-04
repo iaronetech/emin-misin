@@ -1,4 +1,78 @@
-import type { WeatherForecastSnapshot } from '../types/models';
+import { Platform } from 'react-native';
+import * as Location from 'expo-location';
+import type { Language, WeatherForecastSnapshot } from '../types/models';
+
+export interface WeatherLocation {
+  latitude: number;
+  longitude: number;
+  label: string;
+  isFallback: boolean;
+}
+
+const FALLBACK = { latitude: 41.0082, longitude: 28.9784, tr: 'İstanbul', en: 'Istanbul' };
+
+/** "Efeler, Aydın" style label from the OS geocoder; null when unavailable. */
+async function cityLabel(latitude: number, longitude: number): Promise<string | null> {
+  if (Platform.OS === 'web') return null;
+  try {
+    // City-level precision is enough; the exact position never leaves the phone.
+    const [place] = await Location.reverseGeocodeAsync({
+      latitude: Number(latitude.toFixed(2)),
+      longitude: Number(longitude.toFixed(2)),
+    });
+    if (!place) return null;
+    const local = place.city ?? place.subregion ?? place.district;
+    const province = place.region;
+    if (local && province && local !== province) return `${local}, ${province}`;
+    return local ?? province ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function currentPosition(): Promise<{ latitude: number; longitude: number } | null> {
+  try {
+    const permission = await Location.requestForegroundPermissionsAsync();
+    if (!permission.granted) return null;
+    const last = await Location.getLastKnownPositionAsync({ maxAge: 30 * 60 * 1000 });
+    const pos =
+      last ??
+      (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }));
+    return { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Weather is for where the user is now: current position first, then the saved home,
+ * and Istanbul only when neither is available.
+ */
+export async function resolveWeatherLocation(
+  language: Language,
+  home: { latitude: number | null; longitude: number | null }
+): Promise<WeatherLocation> {
+  const here =
+    (await currentPosition()) ??
+    (home.latitude != null && home.longitude != null
+      ? { latitude: home.latitude, longitude: home.longitude }
+      : null);
+  if (!here) {
+    return {
+      latitude: FALLBACK.latitude,
+      longitude: FALLBACK.longitude,
+      label: language === 'en' ? FALLBACK.en : FALLBACK.tr,
+      isFallback: true,
+    };
+  }
+  return {
+    ...here,
+    label:
+      (await cityLabel(here.latitude, here.longitude)) ??
+      (language === 'en' ? 'My location' : 'Konumum'),
+    isFallback: false,
+  };
+}
 
 interface OpenMeteoResponse {
   current?: {
@@ -27,7 +101,8 @@ interface OpenMeteoResponse {
 export async function fetchOpenMeteoForecast(
   latitude: number,
   longitude: number,
-  locationLabel: string
+  locationLabel: string,
+  isFallbackLocation = false
 ): Promise<WeatherForecastSnapshot | null> {
   try {
     const params = new URLSearchParams({
@@ -98,6 +173,7 @@ export async function fetchOpenMeteoForecast(
       uvIndexMax: Math.round(uvIndexMax),
       weatherCode: currentCode,
       isSimulated: false,
+      isFallbackLocation,
       simulationKind: null,
     };
   } catch {

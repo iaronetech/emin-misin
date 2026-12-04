@@ -647,7 +647,7 @@ export default function HomeScreen() {
                           baseIdx >= 0 && baseIdx < visibleBaseItems.length - 1
                         }
                         smartTagLabel={`${lang === 'en' ? 'Weather' : 'Hava'}${
-                          state.homeLocation.latitude == null && forecast
+                          forecast?.isFallbackLocation
                             ? ` · ${forecast.locationLabel}`
                             : ''
                         }`}

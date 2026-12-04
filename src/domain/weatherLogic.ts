@@ -19,6 +19,8 @@ export function isWeatherCacheFresh(
   maxAgeMinutes = 45
 ): boolean {
   if (!snapshot || snapshot.isSimulated) return false;
+  // Istanbul-default (or older, unknown-location) data is refetched at every chance.
+  if (snapshot.isFallbackLocation !== false) return false;
   const fetchedMs = new Date(snapshot.fetchedAt).getTime();
   if (Number.isNaN(fetchedMs)) return false;
   return now.getTime() - fetchedMs < maxAgeMinutes * 60 * 1000;
