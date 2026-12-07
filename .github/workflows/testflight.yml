@@ -1,5 +1,5 @@
 name: iOS → TestFlight
-# Bu dosya main'de değişince build otomatik başlar (v1.0.0 — 2026-12-08).
+# Bu dosya main'de değişince build otomatik başlar (v1.0.0 — 2026-12-08 02:10 — 9 locales + 24 sounds).
 
 # Expo/EAS hesabı gerekmez: GitHub'ın macOS makinesinde build alınır,
 # archive geçici (ad-hoc) imzayla alınır, yükleme sırasında
