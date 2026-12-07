@@ -42,14 +42,20 @@ function DepartureStatusAndroidWidget(
 
   const bgColor = isChecked
     ? isDark
-      ? '#0F2A25'
-      : '#E4F5EE'
+      ? '#0B1F1A'
+      : '#ECFDF5'
     : isDark
-      ? '#102220'
-      : '#F5F7F5';
-  const primaryColor = isDark ? '#39C68E' : '#0F544D';
-  const textColor = isDark ? '#EDF5F3' : '#102421';
-  const mutedColor = isDark ? '#9BB8B2' : '#4B635E';
+      ? '#0B0F17'
+      : '#F2F5F9';
+  const primaryColor = isChecked
+    ? isDark
+      ? '#10B981'
+      : '#059669'
+    : isDark
+      ? '#3B82F6'
+      : '#1D4ED8';
+  const textColor = isDark ? '#F8FAFC' : '#0F172A';
+  const mutedColor = isDark ? '#94A3B8' : '#475569';
 
   return (
     <Column

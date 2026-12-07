@@ -68,6 +68,33 @@ function playWebAudioFallback(soundId: NotificationSoundId): boolean {
       tone(1900, 1200, 0.0, 0.04, 'triangle', 0.5);
       tone(1400, 95, 0.14, 0.09, 'triangle', 0.85);
       break;
+    case 'stove-fire':
+      tone(3400, 1800, 0.0, 0.03, 'square', 0.35);
+      tone(3200, 1600, 0.12, 0.03, 'square', 0.35);
+      tone(220, 90, 0.18, 0.45, 'sawtooth', 0.32);
+      break;
+    case 'cold-wind':
+      tone(320, 660, 0.0, 0.55, 'sine', 0.25);
+      tone(660, 260, 0.52, 0.65, 'sine', 0.22);
+      break;
+    case 'car-beep':
+      tone(2420, 2420, 0.02, 0.08, 'sine', 0.55);
+      tone(2420, 2420, 0.18, 0.08, 'sine', 0.55);
+      break;
+    case 'pill-shake':
+      tone(2600, 1900, 0.02, 0.05, 'triangle', 0.4);
+      tone(3100, 2200, 0.09, 0.05, 'triangle', 0.42);
+      tone(2800, 2000, 0.24, 0.05, 'triangle', 0.45);
+      tone(3300, 2400, 0.31, 0.05, 'triangle', 0.4);
+      break;
+    case 'power-switch':
+      tone(2200, 900, 0.0, 0.03, 'triangle', 0.55);
+      tone(380, 110, 0.06, 0.07, 'triangle', 0.75);
+      break;
+    case 'timer-ding':
+      tone(1318.5, 1318.5, 0.0, 0.55, 'sine', 0.55);
+      tone(1480, 1480, 0.2, 0.55, 'sine', 0.42);
+      break;
     case 'cat-meow':
       tone(540, 820, 0.0, 0.25, 'sawtooth', 0.28);
       tone(820, 460, 0.24, 0.34, 'sawtooth', 0.24);

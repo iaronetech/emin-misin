@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { BlueprintRadarVisual } from '../../src/components/BlueprintRadarVisual';
 import { PhotoViewerModal } from '../../src/components/PhotoViewerModal';
 import { RoutineModal } from '../../src/components/RoutineModal';
 import { SoundPickerGrid } from '../../src/components/SoundPickerGrid';
@@ -31,8 +32,10 @@ import {
   type TrollContextKind,
 } from '../../src/domain/trollNotifications';
 import { describeWeatherCode } from '../../src/domain/weatherLogic';
+import { formatSunsetHHMM } from '../../src/domain/smartContextLogic';
 import { useApp } from '../../src/store/AppContext';
-import { cardShadow, FONTS, RADII, SERIF_FONT } from '../../src/theme/tokens';
+import { cardShadow, FONTS, RADII } from '../../src/theme/tokens';
+import type { SmartAlertKind } from '../../src/types/models';
 
 const RADIUS_OPTIONS = [100, 150, 250];
 const TROLL_TIME_PRESETS: Array<{ hour: number; minute: number }> = [
@@ -54,6 +57,11 @@ export default function StaySafeScreen() {
     refreshWeather,
     setWeatherEnabled,
     simulateWeatherScenario,
+    smartAlertItems,
+    batteryStatus,
+    simulatedSmartAlert,
+    setSmartAlertsEnabled,
+    simulateSmartAlert,
     setHomeLocationCurrent,
     toggleHomeRadar,
     setHomeRadius,
@@ -70,9 +78,10 @@ export default function StaySafeScreen() {
   const lang = state.preferences.language;
   const safeNow = completedSession ? isSessionComplete(completedSession) : false;
   const forecast = state.weather.snapshot;
-  const [activeSection, setActiveSection] = useState<StaySafeSection>('widget');
+  const [activeSection, setActiveSection] = useState<StaySafeSection>('automation');
   const [showRadarTestTools, setShowRadarTestTools] = useState(false);
   const [showWeatherTestTools, setShowWeatherTestTools] = useState(false);
+  const [showSmartTestTools, setShowSmartTestTools] = useState(false);
   const [routineModalOpen, setRoutineModalOpen] = useState(false);
   const [capturingLocation, setCapturingLocation] = useState(false);
   const [viewingPhoto, setViewingPhoto] = useState<{
@@ -176,8 +185,8 @@ export default function StaySafeScreen() {
     label: string;
     icon: 'phone-portrait-outline' | 'navigate-outline' | 'partly-sunny-outline';
   }[] = [
-    { id: 'widget', label: t.staySafe.segWidget, icon: 'phone-portrait-outline' },
     { id: 'automation', label: t.staySafe.segAuto, icon: 'navigate-outline' },
+    { id: 'widget', label: t.staySafe.segWidget, icon: 'phone-portrait-outline' },
     {
       id: 'weather-proofs',
       label: t.staySafe.segWeatherProof,
@@ -191,16 +200,16 @@ export default function StaySafeScreen() {
       style={[styles.safe, { backgroundColor: palette.background }]}
     >
       <View style={styles.pageShell}>
-        {/* Compact Header + Status Pill */}
+        {/* Compact Neo-Swiss Header + Status Badge */}
         <View style={styles.headerBlock}>
           <View style={styles.headerRow}>
             <Text
               style={[
                 styles.title,
-                { color: palette.primary, fontFamily: SERIF_FONT },
+                { color: palette.text, fontFamily: FONTS.display },
               ]}
             >
-              {t.staySafe.title}
+              {t.staySafe.title.toLocaleUpperCase(lang === 'tr' ? 'tr-TR' : 'en-US')}
             </Text>
 
             <View
@@ -208,28 +217,52 @@ export default function StaySafeScreen() {
                 styles.statusPill,
                 {
                   backgroundColor: safeNow
-                    ? palette.successSoft
-                    : palette.surface,
-                  borderColor: safeNow ? palette.success : palette.border,
+                    ? palette.accentSoft
+                    : state.homeLocation.enabled
+                      ? palette.primarySoftStrong
+                      : palette.surface,
+                  borderColor: safeNow
+                    ? palette.success
+                    : state.homeLocation.enabled
+                      ? palette.primary
+                      : palette.border,
                 },
               ]}
             >
               <Ionicons
                 name={safeNow ? 'checkmark-circle' : 'shield-outline'}
-                size={15}
-                color={safeNow ? palette.success : palette.textMuted}
+                size={13}
+                color={
+                  safeNow
+                    ? palette.success
+                    : state.homeLocation.enabled
+                      ? palette.primary
+                      : palette.textMuted
+                }
               />
               <Text
                 style={[
                   styles.statusPillText,
-                  { color: safeNow ? palette.success : palette.textSecondary },
+                  {
+                    color: safeNow
+                      ? palette.success
+                      : state.homeLocation.enabled
+                        ? palette.primary
+                        : palette.textSecondary,
+                  },
                 ]}
               >
                 {completedSession && !safeNow
-                  ? t.home.missingTitle
+                  ? t.home.missingTitle.toLocaleUpperCase(lang === 'tr' ? 'tr-TR' : 'en-US')
                   : completedSession
-                  ? `${formatTimeHHMM(completedSession.completedAt)} ✓`
-                  : t.staySafe.statusPending}
+                    ? `${formatTimeHHMM(completedSession.completedAt)} ✓`
+                    : state.homeLocation.enabled
+                      ? lang === 'en'
+                        ? 'RADAR ON'
+                        : 'RADAR AÇIK'
+                      : t.staySafe.statusPending.toLocaleUpperCase(
+                          lang === 'tr' ? 'tr-TR' : 'en-US'
+                        )}
               </Text>
             </View>
           </View>
@@ -286,235 +319,6 @@ export default function StaySafeScreen() {
           {/* SECTION 2: AUTOMATION (Mom-Proverb Troll Alerts + Home Radar + Scheduled Routines) */}
           {activeSection === 'automation' ? (
             <View style={styles.sectionStack}>
-              {/* MOM-PROVERB & TROLL WEATHER NOTIFICATIONS CARD */}
-              <View
-                style={[
-                  styles.card,
-                  cardShadow(palette),
-                  { backgroundColor: palette.surface, borderColor: palette.border },
-                ]}
-              >
-                <View style={styles.cardHeader}>
-                  <View style={styles.cardTitleWrap}>
-                    <View
-                      style={[styles.iconPill, { backgroundColor: palette.warningSoft }]}
-                    >
-                      <Ionicons
-                        name="chatbubble-ellipses-outline"
-                        size={18}
-                        color={palette.warning}
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text
-                        style={[
-                          styles.cardTitle,
-                          { color: palette.text, fontFamily: FONTS.bold },
-                        ]}
-                      >
-                        {t.troll.cardTitle}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.cardDescSmall,
-                          { color: palette.textMuted, fontFamily: FONTS.medium },
-                        ]}
-                      >
-                        {t.troll.cardSubtitle}
-                      </Text>
-                    </View>
-                  </View>
-                  <Switch
-                    value={state.trollReminders.enabled}
-                    onValueChange={(val) => {
-                      void setTrollRemindersEnabled(val).then((ok) => {
-                        if (!ok && val) {
-                          Alert.alert(
-                            t.staySafe.notifDeniedTitle,
-                            t.staySafe.notifDeniedBody
-                          );
-                        }
-                      });
-                    }}
-                    trackColor={{ false: palette.borderStrong, true: palette.primary }}
-                    thumbColor="#FFFFFF"
-                  />
-                </View>
-
-                <Text
-                  style={[
-                    styles.cardDesc,
-                    { color: palette.textSecondary, fontFamily: FONTS.regular },
-                  ]}
-                >
-                  {t.troll.cardDesc}
-                </Text>
-
-                {state.trollReminders.enabled ? (
-                  <>
-                    {/* Live smart status pill */}
-                    <View
-                      style={[
-                        styles.trollStatusPill,
-                        {
-                          backgroundColor: trollStatusText.checkedToday
-                            ? palette.successSoft
-                            : palette.warningSoft,
-                          borderColor: trollStatusText.checkedToday
-                            ? palette.success
-                            : palette.warning,
-                        },
-                      ]}
-                    >
-                      <Ionicons
-                        name={
-                          trollStatusText.checkedToday
-                            ? 'checkmark-circle-outline'
-                            : 'time-outline'
-                        }
-                        size={15}
-                        color={
-                          trollStatusText.checkedToday
-                            ? palette.success
-                            : palette.warning
-                        }
-                      />
-                      <Text
-                        style={[
-                          styles.trollStatusText,
-                          {
-                            color: trollStatusText.checkedToday
-                              ? palette.success
-                              : palette.warning,
-                            fontFamily: FONTS.semibold,
-                          },
-                        ]}
-                      >
-                        {trollStatusText.text}
-                      </Text>
-                    </View>
-
-                    {/* Trigger hour presets */}
-                    <View style={styles.trollTimeBlock}>
-                      <Text
-                        style={[
-                          styles.trollTimeLabel,
-                          { color: palette.textMuted, fontFamily: FONTS.semibold },
-                        ]}
-                      >
-                        {t.troll.timeLabel}
-                      </Text>
-                      <View style={styles.radiusRow}>
-                        {TROLL_TIME_PRESETS.map((preset) => {
-                          const active =
-                            state.trollReminders.triggerHour === preset.hour &&
-                            state.trollReminders.triggerMinute === preset.minute;
-                          const label = `${String(preset.hour).padStart(2, '0')}:${String(
-                            preset.minute
-                          ).padStart(2, '0')}`;
-                          return (
-                            <Pressable
-                              key={label}
-                              onPress={() =>
-                                setTrollReminderTime(preset.hour, preset.minute)
-                              }
-                              style={[
-                                styles.radiusPill,
-                                {
-                                  backgroundColor: active
-                                    ? palette.primary
-                                    : palette.backgroundSoft,
-                                  borderColor: active
-                                    ? palette.primary
-                                    : palette.border,
-                                },
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  styles.radiusText,
-                                  {
-                                    color: active
-                                      ? palette.textOnPrimary
-                                      : palette.textSecondary,
-                                    fontFamily: FONTS.bold,
-                                  },
-                                ]}
-                              >
-                                {label}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
-                      </View>
-                    </View>
-                  </>
-                ) : null}
-
-                {/* Compact Notification Sound Selector (Tap to Preview & Select) */}
-                <SoundPickerGrid variant="compact" />
-
-                {/* Instant live tester: random button + 5 context chips */}
-                <Pressable
-                  onPress={() => void triggerTrollNotificationNow()}
-                  style={({ pressed }) => [
-                    styles.trollRandomBtn,
-                    {
-                      backgroundColor: palette.primary,
-                      opacity: pressed ? 0.9 : 1,
-                    },
-                  ]}
-                >
-                  <Ionicons
-                    name="sparkles-outline"
-                    size={16}
-                    color={palette.textOnPrimary}
-                  />
-                  <Text
-                    style={[
-                      styles.trollRandomBtnText,
-                      { color: palette.textOnPrimary, fontFamily: FONTS.bold },
-                    ]}
-                  >
-                    {t.troll.testRandomBtn}
-                  </Text>
-                </Pressable>
-
-                <View style={styles.trollChipsWrap}>
-                  {(
-                    [
-                      { ctx: 'rain', label: t.troll.ctxRain },
-                      { ctx: 'cold-evening', label: t.troll.ctxCold },
-                      { ctx: 'wind', label: t.troll.ctxWind },
-                      { ctx: 'sun', label: t.troll.ctxSun },
-                      { ctx: 'inactive', label: t.troll.ctxGeneral },
-                    ] as Array<{ ctx: TrollContextKind; label: string }>
-                  ).map((item) => (
-                    <Pressable
-                      key={item.ctx}
-                      onPress={() => void triggerTrollNotificationNow(item.ctx)}
-                      style={({ pressed }) => [
-                        styles.trollCtxChip,
-                        {
-                          backgroundColor: palette.backgroundSoft,
-                          borderColor: palette.border,
-                          opacity: pressed ? 0.78 : 1,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.trollCtxChipText,
-                          { color: palette.text, fontFamily: FONTS.semibold },
-                        ]}
-                      >
-                        {item.label}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-
               {/* HOME RADAR CARD */}
               <View
                 style={[
@@ -523,6 +327,16 @@ export default function StaySafeScreen() {
                   { backgroundColor: palette.surface, borderColor: palette.border },
                 ]}
               >
+                <BlueprintRadarVisual
+                  palette={palette}
+                  lang={lang}
+                  enabled={state.homeLocation.enabled}
+                  latitude={state.homeLocation.latitude}
+                  longitude={state.homeLocation.longitude}
+                  radiusMeters={state.homeLocation.radiusMeters}
+                  safeNow={safeNow}
+                />
+
                 <View style={styles.cardHeader}>
                   <View style={styles.cardTitleWrap}>
                     <View
@@ -820,6 +634,235 @@ export default function StaySafeScreen() {
                   </View>
                 )}
               </View>
+
+              {/* MOM-PROVERB & TROLL WEATHER NOTIFICATIONS CARD */}
+              <View
+                style={[
+                  styles.card,
+                  cardShadow(palette),
+                  { backgroundColor: palette.surface, borderColor: palette.border },
+                ]}
+              >
+                <View style={styles.cardHeader}>
+                  <View style={styles.cardTitleWrap}>
+                    <View
+                      style={[styles.iconPill, { backgroundColor: palette.warningSoft }]}
+                    >
+                      <Ionicons
+                        name="chatbubble-ellipses-outline"
+                        size={18}
+                        color={palette.warning}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={[
+                          styles.cardTitle,
+                          { color: palette.text, fontFamily: FONTS.bold },
+                        ]}
+                      >
+                        {t.troll.cardTitle}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.cardDescSmall,
+                          { color: palette.textMuted, fontFamily: FONTS.medium },
+                        ]}
+                      >
+                        {t.troll.cardSubtitle}
+                      </Text>
+                    </View>
+                  </View>
+                  <Switch
+                    value={state.trollReminders.enabled}
+                    onValueChange={(val) => {
+                      void setTrollRemindersEnabled(val).then((ok) => {
+                        if (!ok && val) {
+                          Alert.alert(
+                            t.staySafe.notifDeniedTitle,
+                            t.staySafe.notifDeniedBody
+                          );
+                        }
+                      });
+                    }}
+                    trackColor={{ false: palette.borderStrong, true: palette.primary }}
+                    thumbColor="#FFFFFF"
+                  />
+                </View>
+
+                <Text
+                  style={[
+                    styles.cardDesc,
+                    { color: palette.textSecondary, fontFamily: FONTS.regular },
+                  ]}
+                >
+                  {t.troll.cardDesc}
+                </Text>
+
+                {state.trollReminders.enabled ? (
+                  <>
+                    {/* Live smart status pill */}
+                    <View
+                      style={[
+                        styles.trollStatusPill,
+                        {
+                          backgroundColor: trollStatusText.checkedToday
+                            ? palette.successSoft
+                            : palette.warningSoft,
+                          borderColor: trollStatusText.checkedToday
+                            ? palette.success
+                            : palette.warning,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name={
+                          trollStatusText.checkedToday
+                            ? 'checkmark-circle-outline'
+                            : 'time-outline'
+                        }
+                        size={15}
+                        color={
+                          trollStatusText.checkedToday
+                            ? palette.success
+                            : palette.warning
+                        }
+                      />
+                      <Text
+                        style={[
+                          styles.trollStatusText,
+                          {
+                            color: trollStatusText.checkedToday
+                              ? palette.success
+                              : palette.warning,
+                            fontFamily: FONTS.semibold,
+                          },
+                        ]}
+                      >
+                        {trollStatusText.text}
+                      </Text>
+                    </View>
+
+                    {/* Trigger hour presets */}
+                    <View style={styles.trollTimeBlock}>
+                      <Text
+                        style={[
+                          styles.trollTimeLabel,
+                          { color: palette.textMuted, fontFamily: FONTS.semibold },
+                        ]}
+                      >
+                        {t.troll.timeLabel}
+                      </Text>
+                      <View style={styles.radiusRow}>
+                        {TROLL_TIME_PRESETS.map((preset) => {
+                          const active =
+                            state.trollReminders.triggerHour === preset.hour &&
+                            state.trollReminders.triggerMinute === preset.minute;
+                          const label = `${String(preset.hour).padStart(2, '0')}:${String(
+                            preset.minute
+                          ).padStart(2, '0')}`;
+                          return (
+                            <Pressable
+                              key={label}
+                              onPress={() =>
+                                setTrollReminderTime(preset.hour, preset.minute)
+                              }
+                              style={[
+                                styles.radiusPill,
+                                {
+                                  backgroundColor: active
+                                    ? palette.primary
+                                    : palette.backgroundSoft,
+                                  borderColor: active
+                                    ? palette.primary
+                                    : palette.border,
+                                },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.radiusText,
+                                  {
+                                    color: active
+                                      ? palette.textOnPrimary
+                                      : palette.textSecondary,
+                                    fontFamily: FONTS.bold,
+                                  },
+                                ]}
+                              >
+                                {label}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  </>
+                ) : null}
+
+                {/* Compact Notification Sound Selector (Tap to Preview & Select) */}
+                <SoundPickerGrid variant="compact" />
+
+                {/* Instant live tester: random button + 5 context chips */}
+                <Pressable
+                  onPress={() => void triggerTrollNotificationNow()}
+                  style={({ pressed }) => [
+                    styles.trollRandomBtn,
+                    {
+                      backgroundColor: palette.primary,
+                      opacity: pressed ? 0.9 : 1,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="sparkles-outline"
+                    size={16}
+                    color={palette.textOnPrimary}
+                  />
+                  <Text
+                    style={[
+                      styles.trollRandomBtnText,
+                      { color: palette.textOnPrimary, fontFamily: FONTS.bold },
+                    ]}
+                  >
+                    {t.troll.testRandomBtn}
+                  </Text>
+                </Pressable>
+
+                <View style={styles.trollChipsWrap}>
+                  {(
+                    [
+                      { ctx: 'rain', label: t.troll.ctxRain },
+                      { ctx: 'cold-evening', label: t.troll.ctxCold },
+                      { ctx: 'wind', label: t.troll.ctxWind },
+                      { ctx: 'sun', label: t.troll.ctxSun },
+                      { ctx: 'inactive', label: t.troll.ctxGeneral },
+                    ] as Array<{ ctx: TrollContextKind; label: string }>
+                  ).map((item) => (
+                    <Pressable
+                      key={item.ctx}
+                      onPress={() => void triggerTrollNotificationNow(item.ctx)}
+                      style={({ pressed }) => [
+                        styles.trollCtxChip,
+                        {
+                          backgroundColor: palette.backgroundSoft,
+                          borderColor: palette.border,
+                          opacity: pressed ? 0.78 : 1,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.trollCtxChipText,
+                          { color: palette.text, fontFamily: FONTS.semibold },
+                        ]}
+                      >
+                        {item.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
             </View>
           ) : null}
 
@@ -968,6 +1011,22 @@ export default function StaySafeScreen() {
                             { kind: 'cold-evening', label: t.weather.simCold },
                             { kind: 'wind', label: t.weather.simWind },
                             { kind: 'sun', label: t.weather.simSun },
+                            {
+                              kind: 'freeze',
+                              label: lang === 'en' ? '🥶 Freeze' : '🥶 Don',
+                            },
+                            {
+                              kind: 'storm',
+                              label: lang === 'en' ? '⛈️ Storm' : '⛈️ Fırtına',
+                            },
+                            {
+                              kind: 'temp-swing',
+                              label: lang === 'en' ? '🧅 Temp Swing' : '🧅 Isı Farkı',
+                            },
+                            {
+                              kind: 'pollen',
+                              label: lang === 'en' ? '🌾 Pollen' : '🌾 Polen / Toz',
+                            },
                           ] as const
                         ).map((opt) => {
                           const active =
@@ -1005,6 +1064,221 @@ export default function StaySafeScreen() {
                         {forecast?.isSimulated ? (
                           <Pressable
                             onPress={() => void refreshWeather(true)}
+                            style={[
+                              styles.backLiveBtn,
+                              { backgroundColor: palette.primarySoft },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.weatherSimText,
+                                { color: palette.primary },
+                              ]}
+                            >
+                              {t.weather.backToLive}
+                            </Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
+                    ) : null}
+                  </>
+                ) : null}
+              </View>
+
+              {/* LIVE SMART CONTEXT ALERTS CARD */}
+              <View
+                style={[
+                  styles.card,
+                  cardShadow(palette),
+                  { backgroundColor: palette.surface, borderColor: palette.border },
+                ]}
+              >
+                <View style={styles.cardHeader}>
+                  <View style={styles.cardTitleWrap}>
+                    <View
+                      style={[styles.iconPill, { backgroundColor: palette.primarySoft }]}
+                    >
+                      <Ionicons
+                        name="sparkles-outline"
+                        size={18}
+                        color={palette.primary}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.cardTitle, { color: palette.text }]}>
+                        {lang === 'en'
+                          ? 'Live Smart Worries'
+                          : 'Canlı Akıllı Kaygılar'}
+                      </Text>
+                      <Text style={[styles.cardDescSmall, { color: palette.textMuted }]}>
+                        {lang === 'en'
+                          ? 'Battery, sunset, Sunday prep, month-end bills & parking memory'
+                          : 'Pil, gün batımı, Pazar kalkanı, ay sonu fatura ve park hafızası'}
+                      </Text>
+                    </View>
+                  </View>
+                  <Switch
+                    value={state.smartAlerts?.enabled ?? true}
+                    onValueChange={setSmartAlertsEnabled}
+                    trackColor={{ false: palette.borderStrong, true: palette.primary }}
+                    thumbColor="#FFFFFF"
+                  />
+                </View>
+
+                {state.smartAlerts?.enabled ?? true ? (
+                  <>
+                    <View
+                      style={[
+                        styles.weatherSummaryBox,
+                        {
+                          backgroundColor: palette.backgroundSoft,
+                          borderColor: palette.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[styles.weatherDetails, { color: palette.textSecondary }]}
+                      >
+                        {`🔋 ${
+                          batteryStatus.levelPercent !== null
+                            ? `%${batteryStatus.levelPercent}${
+                                batteryStatus.isCharging ? ' ⚡' : ''
+                              }`
+                            : lang === 'en'
+                              ? 'Live on phone'
+                              : 'Cihazda canlı'
+                        }`}
+                        {formatSunsetHHMM(forecast?.sunsetIso)
+                          ? `  •  🌆 ${formatSunsetHHMM(forecast?.sunsetIso)}`
+                          : ''}
+                        {`  •  ✨ ${smartAlertItems.length} ${
+                          lang === 'en' ? 'active' : 'aktif'
+                        }`}
+                      </Text>
+
+                      {smartAlertItems.length > 0 ? (
+                        <View style={{ gap: 6 }}>
+                          {smartAlertItems.map((si) => (
+                            <View
+                              key={si.id}
+                              style={[
+                                styles.weatherPreviewRow,
+                                {
+                                  backgroundColor: palette.surface,
+                                  borderColor: palette.border,
+                                },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.weatherPreviewText,
+                                  { color: palette.text },
+                                ]}
+                              >
+                                {lang === 'en' && si.titleEn ? si.titleEn : si.title}
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                      ) : (
+                        <Text
+                          style={[
+                            styles.calmWeatherText,
+                            { color: palette.textSecondary },
+                          ]}
+                        >
+                          {lang === 'en'
+                            ? 'All quiet right now — smart cards appear automatically when a live trigger fires.'
+                            : 'Şu an sakin — canlı bir sinyal tetiklenince akıllı kaygı otomatik belirir.'}
+                        </Text>
+                      )}
+                    </View>
+
+                    <Pressable
+                      onPress={() => setShowSmartTestTools((v) => !v)}
+                      style={styles.drawerToggle}
+                    >
+                      <Text style={[styles.drawerToggleText, { color: palette.primary }]}>
+                        {lang === 'en'
+                          ? 'Preview live smart triggers'
+                          : 'Canlı tetikleyicileri dene'}
+                      </Text>
+                      <Ionicons
+                        name={showSmartTestTools ? 'chevron-up' : 'chevron-down'}
+                        size={16}
+                        color={palette.primary}
+                      />
+                    </Pressable>
+
+                    {showSmartTestTools ? (
+                      <View style={styles.weatherSimGrid}>
+                        {(
+                          [
+                            {
+                              kind: 'battery-low',
+                              label: lang === 'en' ? '🔋 Low Battery' : '🔋 Düşük Pil',
+                            },
+                            {
+                              kind: 'sunset-approaching',
+                              label: lang === 'en' ? '🌆 Sunset' : '🌆 Gün Batımı',
+                            },
+                            {
+                              kind: 'sunday-evening',
+                              label: lang === 'en' ? '📅 Sunday Eve' : '📅 Pazar Akşamı',
+                            },
+                            {
+                              kind: 'month-end-bills',
+                              label: lang === 'en' ? '💸 Month-End' : '💸 Ay Sonu Fatura',
+                            },
+                            {
+                              kind: 'late-night',
+                              label: lang === 'en' ? '🌙 Late Night' : '🌙 Gece Geç',
+                            },
+                            {
+                              kind: 'stale-parking',
+                              label: lang === 'en' ? '🅿️ Old Park' : '🅿️ Dünkü Park',
+                            },
+                            {
+                              kind: 'tomorrow-rain',
+                              label: lang === 'en' ? '🥾 Tomorrow Rain' : '🥾 Yarın Yağış',
+                            },
+                          ] as Array<{ kind: SmartAlertKind; label: string }>
+                        ).map((opt) => {
+                          const active = simulatedSmartAlert === opt.kind;
+                          return (
+                            <Pressable
+                              key={opt.kind}
+                              onPress={() =>
+                                simulateSmartAlert(active ? null : opt.kind)
+                              }
+                              style={[
+                                styles.weatherSimBtn,
+                                {
+                                  backgroundColor: active
+                                    ? palette.primary
+                                    : palette.backgroundSoft,
+                                  borderColor: active ? palette.primary : palette.border,
+                                },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.weatherSimText,
+                                  {
+                                    color: active
+                                      ? palette.textOnPrimary
+                                      : palette.text,
+                                  },
+                                ]}
+                              >
+                                {opt.label}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                        {simulatedSmartAlert ? (
+                          <Pressable
+                            onPress={() => simulateSmartAlert(null)}
                             style={[
                               styles.backLiveBtn,
                               { backgroundColor: palette.primarySoft },
@@ -1159,33 +1433,34 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   title: {
-    fontSize: 26,
-    fontWeight: '700',
-    fontStyle: 'italic',
+    fontSize: 22,
+    letterSpacing: -0.6,
   },
   statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADII.sm,
+    borderWidth: 1.5,
   },
   statusPillText: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: FONTS.monoBold,
+    fontSize: 10,
+    letterSpacing: 0.4,
   },
   segmentedBar: {
     flexDirection: 'row',
-    borderRadius: RADII.pill,
-    padding: 4,
+    borderRadius: RADII.md,
+    borderWidth: 1.5,
+    padding: 3.5,
     gap: 4,
   },
   segBtn: {
     flex: 1,
-    height: 38,
-    borderRadius: RADII.pill,
+    height: 36,
+    borderRadius: 9,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1193,21 +1468,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
   },
   segText: {
-    fontSize: 12.5,
-    fontWeight: '700',
+    fontFamily: FONTS.displaySemi,
+    fontSize: 12,
   },
   scrollContent: {
-    paddingHorizontal: 18,
-    paddingTop: 6,
+    paddingHorizontal: 16,
+    paddingTop: 4,
     paddingBottom: 24,
   },
   sectionStack: {
-    gap: 14,
+    gap: 12,
   },
   card: {
     borderRadius: RADII.xl,
-    padding: 18,
-    gap: 13,
+    borderWidth: 1.5,
+    padding: 16,
+    gap: 12,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -1329,45 +1605,47 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 11,
+    paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: RADII.pill,
+    borderRadius: RADII.sm,
   },
   addSmallBtnText: {
+    fontFamily: FONTS.display,
     fontSize: 12,
-    fontWeight: '700',
   },
   routineRow: {
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: RADII.md,
-    borderWidth: 1,
-    padding: 11,
+    borderWidth: 1.5,
+    padding: 12,
     gap: 10,
   },
   routineTime: {
-    fontSize: 17,
-    fontWeight: '700',
+    fontFamily: FONTS.monoBold,
+    fontSize: 18,
+    letterSpacing: -0.5,
     fontVariant: ['tabular-nums'],
   },
   routineLabel: {
+    fontFamily: FONTS.displaySemi,
     fontSize: 13.5,
-    fontWeight: '600',
   },
   routineDays: {
-    fontSize: 11.5,
-    marginTop: 1,
+    fontFamily: FONTS.mono,
+    fontSize: 10.5,
+    marginTop: 2,
   },
   trashBtn: {
     width: 32,
     height: 32,
-    borderRadius: 16,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
   },
   weatherSummaryBox: {
     borderRadius: RADII.lg,
-    borderWidth: 1,
+    borderWidth: 1.5,
     padding: 12,
     gap: 10,
   },
@@ -1377,8 +1655,9 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   weatherBigTemp: {
+    fontFamily: FONTS.monoBold,
     fontSize: 26,
-    fontWeight: '700',
+    letterSpacing: -0.8,
     fontVariant: ['tabular-nums'],
   },
   weatherCondText: {

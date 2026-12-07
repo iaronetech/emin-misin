@@ -1,6 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   Image,
   Modal,
@@ -17,31 +16,34 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BrandLogo } from '../../src/components/BrandLogo';
 import { CelebrationModal } from '../../src/components/CelebrationModal';
-import { MissingChecksModal } from '../../src/components/MissingChecksModal';
 import { ChecklistItemCard } from '../../src/components/ChecklistItemCard';
-import { EmeraldHeroCard } from '../../src/components/EmeraldHeroCard';
+import { ItemCountdownModal } from '../../src/components/ItemCountdownModal';
 import { ItemEditorModal } from '../../src/components/ItemEditorModal';
+import { ItemReminderModal } from '../../src/components/ItemReminderModal';
+import { MissingChecksModal } from '../../src/components/MissingChecksModal';
 import { OptionalChecksModal } from '../../src/components/OptionalChecksModal';
 import { PhotoViewerModal } from '../../src/components/PhotoViewerModal';
+import { QuickCheckInModal } from '../../src/components/QuickCheckInModal';
 import { ScenarioModal } from '../../src/components/ScenarioModal';
+import { SwissBentoHeader } from '../../src/components/SwissBentoHeader';
 import { DEFAULT_SCENARIOS, formatLocalDateKey } from '../../src/domain/defaults';
 import {
   buildMissedChecks,
   formatMissedTitles,
   formatTimeHHMM,
-  isSessionComplete,
   getLocalizedItemTitle,
   getLocalizedPastLabel,
   getLocalizedScenarioName,
+  isSessionComplete,
 } from '../../src/domain/logic';
-import { useApp } from '../../src/store/AppContext';
 import {
-  cardShadow,
-  FONTS,
-  getItemVisualTone,
-  RADII,
-  softItemShadow,
-} from '../../src/theme/tokens';
+  getItemEmoji,
+  getWittyItemSubtitle,
+  pickWittyPeaceSubtitle,
+} from '../../src/domain/wittyCopy';
+import { openLocationInMaps } from '../../src/services/parkingLocation';
+import { useApp } from '../../src/store/AppContext';
+import { cardShadow, FONTS, RADII } from '../../src/theme/tokens';
 import type { ChecklistItem } from '../../src/types/models';
 
 const BUILT_IN_DEFAULT_ITEM_IDS = new Set(
@@ -55,13 +57,19 @@ export default function HomeScreen() {
     state,
     activeScenario,
     completedSession,
+    humorSeed,
+    itemHumorBumps,
+    shuffleJokes,
     weatherItems,
     weatherLoading,
     refreshWeather,
     dismissWeatherSuggestion,
     restoreDismissedWeather,
-    selectScenario,
+    smartAlertItems,
+    dismissSmartAlert,
+    restoreDismissedSmartAlerts,
     toggleItemCheck,
+    captureLocationForItem,
     checkAllActiveItems,
     playDoorLocked,
     attachPhotoProof,
@@ -69,6 +77,7 @@ export default function HomeScreen() {
     addItem,
     updateItem,
     toggleScenarioItemEnabled,
+    toggleItemCritical,
     deleteItem,
     moveItem,
     completeDeparture,
@@ -84,6 +93,16 @@ export default function HomeScreen() {
   const [optionalModalOpen, setOptionalModalOpen] = useState(false);
   const [itemEditorOpen, setItemEditorOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<ChecklistItem | null>(null);
+  const [reminderModalItem, setReminderModalItem] = useState<ChecklistItem | null>(
+    null
+  );
+  const [countdownModalItem, setCountdownModalItem] =
+    useState<ChecklistItem | null>(null);
+  const [quickMessageItem, setQuickMessageItem] = useState<ChecklistItem | null>(
+    null
+  );
+  const [rushMode, setRushMode] = useState(false);
+  const [countdownNowMs, setCountdownNowMs] = useState(() => Date.now());
   const [celebrationCount, setCelebrationCount] = useState<number | null>(null);
   const [missingPromptOpen, setMissingPromptOpen] = useState(false);
   const [photoSheetItem, setPhotoSheetItem] = useState<ChecklistItem | null>(null);
@@ -101,9 +120,27 @@ export default function HomeScreen() {
   );
 
   const allChecklistItems = useMemo(
-    () => [...weatherItems, ...visibleBaseItems],
-    [weatherItems, visibleBaseItems]
+    () => [...weatherItems, ...smartAlertItems, ...visibleBaseItems],
+    [weatherItems, smartAlertItems, visibleBaseItems]
   );
+
+  const activeCountdownCount = Object.keys(state.itemCountdowns ?? {}).length;
+  useEffect(() => {
+    if (activeCountdownCount === 0) return;
+    setCountdownNowMs(Date.now());
+    const id = setInterval(() => setCountdownNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [activeCountdownCount]);
+
+  const criticalItems = useMemo(
+    () => allChecklistItems.filter((it) => it.isCritical),
+    [allChecklistItems]
+  );
+
+  const displayedChecklistItems = useMemo(() => {
+    if (!rushMode || criticalItems.length === 0) return allChecklistItems;
+    return criticalItems;
+  }, [rushMode, criticalItems, allChecklistItems]);
 
   const checkedCount = useMemo(
     () =>
@@ -111,18 +148,33 @@ export default function HomeScreen() {
     [allChecklistItems, state.active.entries]
   );
 
+  const todayKey = formatLocalDateKey();
   const hasDismissedWeatherToday =
-    state.weather.enabled &&
-    state.weather.dismissedDateKey === formatLocalDateKey() &&
-    state.weather.dismissedItemIds.length > 0;
+    (state.weather.enabled &&
+      state.weather.dismissedDateKey === todayKey &&
+      state.weather.dismissedItemIds.length > 0) ||
+    ((state.smartAlerts?.enabled ?? true) &&
+      state.smartAlerts?.dismissedDateKey === todayKey &&
+      (state.smartAlerts?.dismissedItemIds.length ?? 0) > 0);
 
   const sessionComplete = completedSession ? isSessionComplete(completedSession) : false;
   const totalCount = allChecklistItems.length;
+  const remainingCount = Math.max(0, totalCount - checkedCount);
   const allChecked = totalCount > 0 && checkedCount === totalCount;
 
   const bulkIds = allChecklistItems
     .filter((i) => !i.isCritical && !state.active.entries[i.id])
     .map((i) => i.id);
+
+  const topWeatherSuggestionTitle = useMemo(() => {
+    if (weatherItems.length === 0) return null;
+    return getLocalizedItemTitle(weatherItems[0], lang);
+  }, [weatherItems, lang]);
+
+  const completedPhotoCount = useMemo(() => {
+    if (!completedSession) return 0;
+    return completedSession.events.filter((ev) => Boolean(ev.photoUri)).length;
+  }, [completedSession]);
 
   const savePhoto = async (itemId: string, uri: string) => {
     try {
@@ -173,7 +225,6 @@ export default function HomeScreen() {
   };
 
   const handleRemoveItem = (itemId: string) => {
-    // Built-in default items disable cleanly so user can always restore them in "Özelleştir -> Varsayılanlar"
     if (BUILT_IN_DEFAULT_ITEM_IDS.has(itemId)) {
       toggleScenarioItemEnabled(activeScenario.id, itemId, false);
     } else {
@@ -195,164 +246,124 @@ export default function HomeScreen() {
     }
   };
 
+  const appWordmark = t.appName.toLocaleUpperCase(lang === 'tr' ? 'tr-TR' : 'en-US');
+
   return (
     <SafeAreaView
       edges={['top']}
       style={[styles.safe, { backgroundColor: palette.background }]}
     >
       <View style={styles.pageShell}>
-        {/* EDITORIAL HEADER */}
+        {/* NEO-SWISS TOP HEADER */}
         <View style={styles.topHeader}>
-          <View style={styles.brandGroup}>
-            <BrandLogo size={36} />
-            <View>
-              <Text
-                style={[
-                  styles.appTitle,
-                  { color: palette.primary, fontFamily: FONTS.display },
-                ]}
-              >
-                {t.appName}
+          <View style={styles.brandRow}>
+            <BrandLogo size={32} />
+            <View style={styles.brandBlock}>
+              <Text style={[styles.appTitle, { color: palette.text }]}>
+                {appWordmark}
               </Text>
-              {state.preferences.userName ? (
-                <Text
-                  style={[
-                    styles.greetingMini,
-                    { color: palette.textMuted, fontFamily: FONTS.medium },
-                  ]}
-                >
-                  {t.home.greetingNamed(state.preferences.userName)}
-                </Text>
-              ) : null}
+              <Text
+                style={[styles.greetingMini, { color: palette.textMuted }]}
+                numberOfLines={1}
+              >
+                {state.preferences.userName
+                  ? t.home.greetingNamed(state.preferences.userName)
+                  : t.appTagline}
+              </Text>
             </View>
           </View>
 
           <View style={styles.headerActions}>
-            {state.weather.enabled && forecast ? (
-              <Pressable
-                onPress={() => void refreshWeather(true)}
-                accessibilityLabel={t.weather.refreshBtn}
+            {completedSession ? (
+              <View
                 style={[
-                  styles.weatherChip,
-                  softItemShadow(palette),
-                  { backgroundColor: palette.surface },
-                ]}
-              >
-                {weatherLoading ? (
-                  <ActivityIndicator size="small" color={palette.primary} />
-                ) : (
-                  <Ionicons
-                    name={
-                      forecast.precipProbabilityMax >= 40
-                        ? 'rainy'
-                        : forecast.eveningMinC <= 12
-                          ? 'thermometer'
-                          : 'partly-sunny'
-                    }
-                    size={15}
-                    color={
-                      forecast.precipProbabilityMax >= 40
-                        ? '#2277B4'
-                        : palette.primary
-                    }
-                  />
-                )}
-                <Text
-                  style={[
-                    styles.weatherChipTemp,
-                    { color: palette.text, fontFamily: FONTS.bold },
-                  ]}
-                >
-                  {forecast.currentTempC}°
-                </Text>
-                <Text
-                  style={[
-                    styles.weatherChipSub,
-                    { color: palette.textMuted, fontFamily: FONTS.semibold },
-                  ]}
-                >
-                  {forecast.precipProbabilityMax >= 40
-                    ? `%${forecast.precipProbabilityMax}`
-                    : `↓${forecast.eveningMinC}°`}
-                </Text>
-              </Pressable>
-            ) : null}
-
-            {!completedSession ? (
-              <Pressable
-                onPress={() => setEditOrderMode((v) => !v)}
-                accessibilityLabel={t.home.editItem}
-                style={[
-                  styles.iconActionBtn,
-                  softItemShadow(palette),
+                  styles.verifiedBadge,
                   {
-                    backgroundColor: editOrderMode
-                      ? palette.primary
-                      : palette.surface,
+                    backgroundColor: sessionComplete
+                      ? palette.accentSoft
+                      : palette.warningSoft,
+                    borderColor: sessionComplete
+                      ? palette.mode === 'dark'
+                        ? 'rgba(16,185,129,0.35)'
+                        : '#A7F3D0'
+                      : palette.warning,
                   },
                 ]}
               >
                 <Ionicons
-                  name={editOrderMode ? 'checkmark' : 'create-outline'}
-                  size={17}
-                  color={
-                    editOrderMode ? palette.textOnPrimary : palette.textSecondary
-                  }
-                />
-              </Pressable>
-            ) : null}
-          </View>
-        </View>
-
-        {/* SCENARIO PILLS */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipsRow}
-          style={styles.chipsScroll}
-        >
-          {state.scenarios.map((sc) => {
-            const active = sc.id === activeScenario.id;
-            return (
-              <Pressable
-                key={sc.id}
-                onPress={() => selectScenario(sc.id)}
-                style={[
-                  styles.chip,
-                  active ? softItemShadow(palette) : null,
-                  {
-                    backgroundColor: active ? palette.primary : palette.surface,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name={sc.icon}
-                  size={13.5}
-                  color={active ? palette.textOnPrimary : palette.textSecondary}
+                  name={sessionComplete ? 'checkmark' : 'alert-circle-outline'}
+                  size={13}
+                  color={sessionComplete ? palette.success : palette.warning}
                 />
                 <Text
                   style={[
-                    styles.chipText,
+                    styles.verifiedBadgeText,
+                    { color: sessionComplete ? palette.success : palette.warning },
+                  ]}
+                >
+                  {sessionComplete
+                    ? lang === 'en'
+                      ? 'VERIFIED'
+                      : 'DOĞRULANDI'
+                    : lang === 'en'
+                      ? 'PARTIAL'
+                      : 'KISMİ KAYIT'}
+                </Text>
+              </View>
+            ) : (
+              <>
+                <Pressable
+                  onPress={() => setScenarioModalOpen(true)}
+                  accessibilityLabel={t.home.manageScenarios}
+                  style={({ pressed }) => [
+                    styles.scenarioBtn,
                     {
-                      color: active ? palette.textOnPrimary : palette.textSecondary,
-                      fontFamily: active ? FONTS.bold : FONTS.medium,
+                      backgroundColor: palette.surface,
+                      borderColor: palette.borderStrong,
+                      opacity: pressed ? 0.85 : 1,
                     },
                   ]}
                 >
-                  {getLocalizedScenarioName(sc, lang)}
-                </Text>
-              </Pressable>
-            );
-          })}
+                  <Text
+                    style={[styles.scenarioBtnText, { color: palette.text }]}
+                    numberOfLines={1}
+                  >
+                    {getLocalizedScenarioName(activeScenario, lang)}
+                  </Text>
+                  <Ionicons
+                    name="chevron-down"
+                    size={13}
+                    color={palette.textSecondary}
+                  />
+                </Pressable>
 
-          <Pressable
-            onPress={() => setScenarioModalOpen(true)}
-            accessibilityLabel={t.home.manageScenarios}
-            style={[styles.chipAdd, { backgroundColor: palette.surfaceMuted }]}
-          >
-            <Ionicons name="add" size={17} color={palette.primary} />
-          </Pressable>
-        </ScrollView>
+                <Pressable
+                  onPress={() => setEditOrderMode((v) => !v)}
+                  accessibilityLabel={t.home.editItem}
+                  style={[
+                    styles.iconSquareBtn,
+                    {
+                      backgroundColor: editOrderMode
+                        ? palette.primary
+                        : palette.surface,
+                      borderColor: editOrderMode
+                        ? palette.primary
+                        : palette.borderStrong,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name={editOrderMode ? 'checkmark' : 'create-outline'}
+                    size={16}
+                    color={
+                      editOrderMode ? palette.textOnPrimary : palette.textSecondary
+                    }
+                  />
+                </Pressable>
+              </>
+            )}
+          </View>
+        </View>
 
         {/* MAIN SCROLL AREA */}
         <ScrollView
@@ -361,234 +372,387 @@ export default function HomeScreen() {
           showsVerticalScrollIndicator={false}
         >
           {completedSession ? (
-            /* POST-DEPARTURE REASSURANCE CARD */
-            <View
-              style={[
-                styles.peaceCard,
-                cardShadow(palette),
-                { backgroundColor: palette.surface },
-              ]}
-            >
-              <View style={styles.peaceTopRow}>
-                <View
-                  style={[
-                    styles.peaceBadge,
-                    {
-                      backgroundColor: sessionComplete
-                        ? palette.successSoft
-                        : palette.surfaceMuted,
-                    },
-                  ]}
-                >
-                  <Ionicons
-                    name={sessionComplete ? 'checkmark-circle' : 'alert-circle-outline'}
-                    size={16}
-                    color={sessionComplete ? palette.success : palette.textSecondary}
-                  />
-                  <Text
-                    style={[
-                      styles.peaceBadgeText,
-                      {
-                        color: sessionComplete ? palette.success : palette.textSecondary,
-                        fontFamily: FONTS.bold,
-                      },
-                    ]}
-                  >
-                    {formatTimeHHMM(completedSession.completedAt)}
+            /* POST-DEPARTURE NEO-SWISS VERIFICATION FLOW */
+            <View style={styles.completedStack}>
+              {/* Signal Emerald (or partial slate) Bento Banner */}
+              <View
+                style={[
+                  styles.peaceBanner,
+                  cardShadow(palette),
+                  {
+                    backgroundColor: sessionComplete
+                      ? palette.success
+                      : palette.mode === 'dark'
+                        ? '#1E293B'
+                        : '#0F172A',
+                  },
+                ]}
+              >
+                <View style={styles.peaceTopRow}>
+                  <Text style={styles.peaceRecordTag}>
+                    {lang === 'en'
+                      ? `DEPARTURE LOG #${Math.max(1, state.sessions.length)}`
+                      : `ÇIKIŞ KAYDI #${Math.max(1, state.sessions.length)}`}
                   </Text>
+                  <View style={styles.peaceTimeChip}>
+                    <Text style={styles.peaceTimeChipText}>
+                      {formatTimeHHMM(completedSession.completedAt)}
+                    </Text>
+                  </View>
                 </View>
-                <Text
-                  style={[
-                    styles.peaceScenario,
-                    { color: palette.textMuted, fontFamily: FONTS.semibold },
-                  ]}
-                >
-                  {getLocalizedScenarioName(activeScenario, lang)}
+
+                <Text style={styles.peaceTitle}>
+                  {sessionComplete ? t.home.peaceTitle : t.home.partialTitle}
+                </Text>
+
+                <Text style={styles.peaceSubtitle}>
+                  {!sessionComplete
+                    ? t.home.partialBody(
+                        formatTimeHHMM(completedSession.completedAt),
+                        completedSession.events.length,
+                        formatMissedTitles(completedSession, lang) || '—'
+                      )
+                    : tone === 'calm'
+                      ? t.home.peaceSubtitleCalm(
+                          formatTimeHHMM(completedSession.completedAt),
+                          completedSession.events.length
+                        )
+                      : pickWittyPeaceSubtitle(
+                          lang,
+                          formatTimeHHMM(completedSession.completedAt),
+                          completedSession.events.length,
+                          humorSeed
+                        )}
                 </Text>
               </View>
 
-              <Text
+              {/* Unified Verified Checklist Table */}
+              <View
                 style={[
-                  styles.peaceTitle,
-                  { color: palette.primary, fontFamily: FONTS.display },
+                  styles.tableCard,
+                  cardShadow(palette),
+                  {
+                    backgroundColor: palette.surface,
+                    borderColor: palette.border,
+                  },
                 ]}
               >
-                {sessionComplete ? t.home.peaceTitle : t.home.partialTitle}
-              </Text>
-              <Text
-                style={[
-                  styles.peaceSubtitle,
-                  { color: palette.textSecondary, fontFamily: FONTS.regular },
-                ]}
-              >
-                {!sessionComplete
-                  ? t.home.partialBody(
-                      formatTimeHHMM(completedSession.completedAt),
-                      completedSession.events.length,
-                      formatMissedTitles(completedSession, lang) || '—'
-                    )
-                  : tone === 'troll'
-                  ? t.home.peaceSubtitleTroll(
-                      formatTimeHHMM(completedSession.completedAt),
-                      completedSession.events.length
-                    )
-                  : tone === 'friendly'
-                    ? t.home.peaceSubtitleFriendly(
-                        formatTimeHHMM(completedSession.completedAt),
-                        completedSession.events.length
-                      )
-                    : t.home.peaceSubtitleCalm(
-                        formatTimeHHMM(completedSession.completedAt),
-                        completedSession.events.length
-                      )}
-              </Text>
-
-              <View style={styles.peaceList}>
-                {completedSession.events.map((ev) => {
-                  const tone = getItemVisualTone(ev.icon, palette.mode);
-                  return (
+                {completedSession.events.map((ev, idx) => (
+                  <View
+                    key={ev.id}
+                    style={[
+                      styles.verifiedRow,
+                      {
+                        backgroundColor: palette.successSoft,
+                        borderBottomWidth:
+                          idx < completedSession.events.length - 1 ? 1 : 0,
+                        borderBottomColor: palette.border,
+                      },
+                    ]}
+                  >
                     <View
-                      key={ev.id}
                       style={[
-                        styles.peaceEventRow,
-                        { backgroundColor: palette.backgroundSoft },
+                        styles.verifiedCheckBox,
+                        { backgroundColor: palette.success },
                       ]}
                     >
-                      <View
-                        style={[styles.peaceIconTile, { backgroundColor: tone.bg }]}
-                      >
-                        <Ionicons name={ev.icon} size={15} color={tone.tint} />
-                      </View>
-                      <Text
-                        style={[
-                          styles.peaceEventLabel,
-                          { color: palette.text, fontFamily: FONTS.semibold },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {getLocalizedPastLabel(ev, lang)}
-                      </Text>
-                      {ev.photoUri ? (
-                        <Pressable
-                          onPress={() =>
-                            setViewingPhoto({
-                              uri: ev.photoUri!,
-                              caption: getLocalizedPastLabel(ev, lang),
-                              timestampIso: ev.checkedAt,
-                            })
-                          }
-                          style={styles.miniThumbWrap}
-                        >
-                          <Image
-                            source={{ uri: ev.photoUri }}
-                            style={styles.miniThumb}
-                          />
-                        </Pressable>
-                      ) : null}
-                      <Text
-                        style={[
-                          styles.peaceEventTime,
-                          { color: palette.textMuted, fontFamily: FONTS.semibold },
-                        ]}
-                      >
-                        {formatTimeHHMM(ev.checkedAt)}
-                      </Text>
+                      <Ionicons name="checkmark" size={14} color="#FFFFFF" />
                     </View>
-                  );
-                })}
+
+                    <Text
+                      style={[styles.verifiedLabel, { color: palette.text }]}
+                      numberOfLines={1}
+                    >
+                      {getLocalizedPastLabel(ev, lang)} {getItemEmoji(ev)}
+                    </Text>
+
+                    {ev.location ? (
+                      <Pressable
+                        onPress={() => void openLocationInMaps(ev.location!, lang)}
+                        style={[
+                          styles.mapMiniPill,
+                          {
+                            backgroundColor: palette.primarySoft,
+                            borderColor: palette.primarySoftStrong,
+                          },
+                        ]}
+                      >
+                        <Ionicons name="location" size={11} color={palette.primary} />
+                        <Text
+                          style={[styles.mapMiniPillText, { color: palette.primary }]}
+                        >
+                          {lang === 'en' ? 'Map ↗' : 'Harita ↗'}
+                        </Text>
+                      </Pressable>
+                    ) : null}
+
+                    {ev.photoUri ? (
+                      <Pressable
+                        onPress={() =>
+                          setViewingPhoto({
+                            uri: ev.photoUri!,
+                            caption: getLocalizedPastLabel(ev, lang),
+                            timestampIso: ev.checkedAt,
+                          })
+                        }
+                        style={[
+                          styles.miniThumbWrap,
+                          { borderColor: palette.borderStrong },
+                        ]}
+                      >
+                        <Image
+                          source={{ uri: ev.photoUri }}
+                          style={styles.miniThumb}
+                        />
+                      </Pressable>
+                    ) : null}
+
+                    <Text
+                      style={[
+                        styles.verifiedTime,
+                        { color: palette.success },
+                      ]}
+                    >
+                      {formatTimeHHMM(ev.checkedAt)}
+                    </Text>
+                  </View>
+                ))}
               </View>
 
-              <Text
-                style={[
-                  styles.peaceQuote,
-                  { color: palette.textMuted, fontFamily: FONTS.display },
-                ]}
-              >
-                {sessionComplete ? t.home.peaceQuote : ''}
-              </Text>
-
-              <View style={styles.peaceActions}>
+              {/* 2-Column Mini Bento Summary Footer */}
+              <View style={styles.miniBentoRow}>
                 <Pressable
-                  onPress={startNewDeparture}
-                  style={({ pressed }) => [
-                    styles.peacePrimaryBtn,
+                  onPress={() => router.push('/(tabs)/stay-safe')}
+                  style={[
+                    styles.miniBentoBox,
                     cardShadow(palette),
                     {
-                      backgroundColor: palette.primary,
-                      opacity: pressed ? 0.92 : 1,
+                      backgroundColor: palette.surface,
+                      borderColor: palette.border,
                     },
                   ]}
                 >
-                  <Ionicons
-                    name="refresh-outline"
-                    size={18}
-                    color={palette.textOnPrimary}
-                  />
+                  <Text
+                    style={[styles.miniBentoEyebrow, { color: palette.textMuted }]}
+                  >
+                    {lang === 'en' ? 'HOME RADAR' : 'EV RADARI'}
+                  </Text>
                   <Text
                     style={[
-                      styles.peacePrimaryBtnText,
-                      { color: palette.textOnPrimary, fontFamily: FONTS.bold },
+                      styles.miniBentoVal,
+                      {
+                        color: state.homeLocation.enabled
+                          ? palette.success
+                          : palette.textSecondary,
+                      },
                     ]}
+                    numberOfLines={1}
                   >
-                    {t.home.startNewDeparture}
+                    {state.homeLocation.enabled
+                      ? `● ${lang === 'en' ? 'Active' : 'Aktif'} · ${state.homeLocation.radiusMeters}m`
+                      : lang === 'en'
+                        ? '○ Inactive'
+                        : '○ Kapalı'}
                   </Text>
                 </Pressable>
 
                 <Pressable
                   onPress={() => router.push('/(tabs)/history')}
                   style={[
-                    styles.peaceSecondaryBtn,
-                    { backgroundColor: palette.primarySoft },
+                    styles.miniBentoBox,
+                    cardShadow(palette),
+                    {
+                      backgroundColor: palette.surface,
+                      borderColor: palette.border,
+                    },
                   ]}
                 >
-                  <Ionicons name="time-outline" size={17} color={palette.primary} />
                   <Text
-                    style={[
-                      styles.peaceSecondaryBtnText,
-                      { color: palette.primary, fontFamily: FONTS.bold },
-                    ]}
+                    style={[styles.miniBentoEyebrow, { color: palette.textMuted }]}
                   >
-                    {t.home.viewHistory}
+                    {lang === 'en' ? 'PHOTO PROOF' : 'FOTOĞRAF KANIT'}
+                  </Text>
+                  <Text
+                    style={[styles.miniBentoVal, { color: palette.text }]}
+                    numberOfLines={1}
+                  >
+                    {completedPhotoCount > 0
+                      ? lang === 'en'
+                        ? `${completedPhotoCount} Saved`
+                        : `${completedPhotoCount} Görsel Kayıtlı`
+                      : t.home.viewHistory}
                   </Text>
                 </Pressable>
               </View>
+
+              {/* Primary Cobalt CTA */}
+              <Pressable
+                onPress={startNewDeparture}
+                style={({ pressed }) => [
+                  styles.newDepartureBtn,
+                  cardShadow(palette),
+                  {
+                    backgroundColor: palette.primary,
+                    opacity: pressed ? 0.92 : 1,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="refresh-outline"
+                  size={17}
+                  color={palette.textOnPrimary}
+                />
+                <Text
+                  style={[
+                    styles.newDepartureBtnText,
+                    { color: palette.textOnPrimary },
+                  ]}
+                >
+                  {t.home.startNewDeparture}
+                </Text>
+              </Pressable>
             </View>
           ) : (
-            /* ACTIVE PRE-DEPARTURE FLOW */
-            <>
-              {/* SCULPTURAL EMERALD GRADIENT HERO CARD */}
-              <EmeraldHeroCard
+            /* ACTIVE PRE-DEPARTURE BENTO FLOW */
+            <View style={styles.activeStack}>
+              {/* 2-COLUMN MODULAR BENTO DASHBOARD */}
+              <SwissBentoHeader
                 palette={palette}
-                scenarioLabel={getLocalizedScenarioName(activeScenario, lang)}
-                motto={
-                  tone === 'troll'
-                    ? t.home.subtitleTroll
-                    : tone === 'friendly'
-                      ? t.home.subtitleFriendly
-                      : t.home.subtitleCalm
-                }
+                lang={lang}
                 checkedCount={checkedCount}
                 totalCount={totalCount}
                 allChecked={allChecked}
-                progressLabel={t.home.progressLabel(checkedCount, totalCount)}
-                onLocked={playDoorLocked}
-                canCheckAll={bulkIds.length > 0}
-                customizeLabel={t.optionalChecks.buttonLabel}
-                addLabel={t.home.addItem}
-                checkAllLabel={t.home.checkAll}
-                onCustomize={() => setOptionalModalOpen(true)}
-                onAddItem={() => {
-                  setEditingItem(null);
-                  setItemEditorOpen(true);
-                }}
-                onCheckAll={() =>
-                  checkAllActiveItems(bulkIds)
+                remainingHint={t.home.readyHint(remainingCount)}
+                allDoneLabel={
+                  lang === 'en' ? 'All worries cleared ✓' : 'Tüm kaygılar kapandı ✓'
                 }
+                weatherEnabled={state.weather.enabled}
+                forecast={forecast}
+                weatherLoading={weatherLoading}
+                weatherSuggestionTitle={topWeatherSuggestionTitle}
+                calmDayHint={
+                  forecast && !forecast.isFallbackLocation
+                    ? forecast.locationLabel
+                    : lang === 'en'
+                      ? 'Clear day'
+                      : 'Sakin gün'
+                }
+                onRefreshWeather={() => void refreshWeather(true)}
+                onOpenWeatherSettings={() => router.push('/(tabs)/stay-safe')}
+                onLocked={playDoorLocked}
               />
+
+              {/* STRUCTURED SECTION HEADER + INLINE ACTIONS */}
+              <View style={styles.sectionBar}>
+                <Text
+                  style={[styles.sectionEyebrow, { color: palette.textMuted }]}
+                  numberOfLines={1}
+                >
+                  {lang === 'en' ? 'WORRY-BUSTER LIST' : 'KAYGI BERTARAF LİSTESİ'}
+                </Text>
+
+                <View style={styles.sectionActions}>
+                  {criticalItems.length > 0 ? (
+                    <Pressable
+                      onPress={() => setRushMode((v) => !v)}
+                      hitSlop={6}
+                      accessibilityLabel={
+                        lang === 'en'
+                          ? 'Rush mode (critical only)'
+                          : 'Acele modu (sadece kritik)'
+                      }
+                      style={({ pressed }) => [
+                        styles.shuffleChipBtn,
+                        {
+                          backgroundColor: rushMode
+                            ? palette.danger
+                            : palette.surface,
+                          borderColor: rushMode ? palette.danger : palette.border,
+                          opacity: pressed ? 0.72 : 1,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name={rushMode ? 'flash' : 'flash-outline'}
+                        size={13}
+                        color={rushMode ? '#FFFFFF' : palette.warning}
+                      />
+                    </Pressable>
+                  ) : null}
+
+                  <Pressable
+                    onPress={shuffleJokes}
+                    hitSlop={6}
+                    accessibilityLabel={
+                      lang === 'en' ? 'Shuffle item jokes' : 'Esprileri yenile'
+                    }
+                    style={({ pressed }) => [
+                      styles.shuffleChipBtn,
+                      {
+                        backgroundColor: palette.surface,
+                        borderColor: palette.border,
+                        opacity: pressed ? 0.72 : 1,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name="shuffle-outline"
+                      size={13}
+                      color={palette.primary}
+                    />
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => setOptionalModalOpen(true)}
+                    hitSlop={6}
+                    style={[
+                      styles.inlineActionChip,
+                      {
+                        backgroundColor: palette.surface,
+                        borderColor: palette.border,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name="options-outline"
+                      size={12}
+                      color={palette.textSecondary}
+                    />
+                    <Text
+                      style={[
+                        styles.inlineActionText,
+                        { color: palette.textSecondary },
+                      ]}
+                    >
+                      {t.optionalChecks.buttonLabel}
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => {
+                      setEditingItem(null);
+                      setItemEditorOpen(true);
+                    }}
+                    hitSlop={6}
+                  >
+                    <Text
+                      style={[
+                        styles.addInlineLink,
+                        { color: palette.primary },
+                      ]}
+                    >
+                      + {t.home.addItem}
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
 
               {hasDismissedWeatherToday ? (
                 <Pressable
-                  onPress={restoreDismissedWeather}
+                  onPress={() => {
+                    restoreDismissedWeather();
+                    restoreDismissedSmartAlerts();
+                  }}
                   style={styles.restoreWeatherRow}
                 >
                   <Ionicons
@@ -599,7 +763,7 @@ export default function HomeScreen() {
                   <Text
                     style={[
                       styles.restoreWeatherText,
-                      { color: palette.primary, fontFamily: FONTS.semibold },
+                      { color: palette.primary },
                     ]}
                   >
                     {t.weather.restoreDismissed}
@@ -607,30 +771,65 @@ export default function HomeScreen() {
                 </Pressable>
               ) : null}
 
-              {/* SPRING-ANIMATED FLOATING CHECKLIST CARDS */}
-              {allChecklistItems.length === 0 ? (
+              {rushMode && criticalItems.length > 0 ? (
+                <View
+                  style={[
+                    styles.rushBanner,
+                    {
+                      backgroundColor: palette.dangerSoft,
+                      borderColor: palette.danger,
+                    },
+                  ]}
+                >
+                  <Ionicons name="flash" size={14} color={palette.danger} />
+                  <Text style={[styles.rushBannerText, { color: palette.danger }]}>
+                    {lang === 'en'
+                      ? `Rush Mode · Critical worries only (${criticalItems.length})`
+                      : `Acele Modu · Sadece kritik kaygılar (${criticalItems.length})`}
+                  </Text>
+                  <Pressable onPress={() => setRushMode(false)} hitSlop={6}>
+                    <Text style={[styles.rushBannerReset, { color: palette.danger }]}>
+                      {lang === 'en' ? 'Show all' : 'Tümü'}
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
+
+              {/* UNIFIED BENTO CHECKLIST TABLE */}
+              {displayedChecklistItems.length === 0 ? (
                 <View
                   style={[
                     styles.emptyBox,
-                    softItemShadow(palette),
-                    { backgroundColor: palette.surface },
+                    cardShadow(palette),
+                    {
+                      backgroundColor: palette.surface,
+                      borderColor: palette.border,
+                    },
                   ]}
                 >
                   <Text
-                    style={[
-                      styles.emptyText,
-                      { color: palette.textMuted, fontFamily: FONTS.medium },
-                    ]}
+                    style={[styles.emptyText, { color: palette.textMuted }]}
                   >
                     {t.home.emptyScenario}
                   </Text>
                 </View>
               ) : (
-                <View style={styles.itemsList}>
-                  {allChecklistItems.map((item) => {
+                <View
+                  style={[
+                    styles.tableCard,
+                    cardShadow(palette),
+                    {
+                      backgroundColor: palette.surface,
+                      borderColor: palette.border,
+                    },
+                  ]}
+                >
+                  {displayedChecklistItems.map((item, index) => {
                     const entry = state.active.entries[item.id];
                     const isWeather = Boolean(item.isWeatherSuggestion);
-                    const baseIdx = isWeather
+                    const isSmart = Boolean(item.isSmartAlert);
+                    const isDynamic = isWeather || isSmart;
+                    const baseIdx = isDynamic
                       ? -1
                       : visibleBaseItems.findIndex((b) => b.id === item.id);
 
@@ -639,22 +838,50 @@ export default function HomeScreen() {
                         key={item.id}
                         item={item}
                         entry={entry}
+                        reminder={state.itemReminders?.[item.id]}
+                        countdown={state.itemCountdowns?.[item.id]}
+                        countdownNowMs={countdownNowMs}
+                        staleParkingLocation={
+                          item.id === 'smart-stale-parking'
+                            ? state.lastParkedLocation ?? null
+                            : null
+                        }
                         lang={lang}
                         palette={palette}
+                        subtitleOverride={getWittyItemSubtitle(
+                          item,
+                          lang,
+                          humorSeed,
+                          itemHumorBumps[item.id] ?? 0
+                        )}
                         editOrderMode={editOrderMode}
                         canMoveUp={baseIdx > 0}
                         canMoveDown={
                           baseIdx >= 0 && baseIdx < visibleBaseItems.length - 1
                         }
-                        smartTagLabel={`${lang === 'en' ? 'Weather' : 'Hava'}${
-                          forecast?.isFallbackLocation
-                            ? ` · ${forecast.locationLabel}`
-                            : ''
-                        }`}
+                        isLast={index === displayedChecklistItems.length - 1}
+                        smartTagLabel={
+                          isSmart
+                            ? lang === 'en'
+                              ? 'Smart'
+                              : 'Akıllı'
+                            : lang === 'en'
+                              ? 'Weather'
+                              : 'Hava'
+                        }
+                        criticalLabel={t.home.criticalBadge}
                         addPhotoLabel={t.home.addPhoto}
                         dismissLabel={t.weather.dismissSuggestion}
                         onToggle={() => toggleItemCheck(item.id)}
-                        onDismissWeather={() => dismissWeatherSuggestion(item.id)}
+                        onRetryLocation={() => void captureLocationForItem(item.id)}
+                        onOpenReminder={() => setReminderModalItem(item)}
+                        onOpenCountdown={() => setCountdownModalItem(item)}
+                        onOpenQuickMessage={() => setQuickMessageItem(item)}
+                        onDismissWeather={() =>
+                          isSmart
+                            ? dismissSmartAlert(item.id)
+                            : dismissWeatherSuggestion(item.id)
+                        }
                         onOpenPhotoPicker={() => setPhotoSheetItem(item)}
                         onViewPhoto={() => {
                           if (!entry?.photoUri) return;
@@ -667,6 +894,11 @@ export default function HomeScreen() {
                         }}
                         onMoveUp={() => moveItem(activeScenario.id, item.id, 'up')}
                         onMoveDown={() => moveItem(activeScenario.id, item.id, 'down')}
+                        onToggleCritical={
+                          isDynamic
+                            ? undefined
+                            : () => toggleItemCritical(item.id, !item.isCritical)
+                        }
                         onEdit={() => {
                           setEditingItem(item);
                           setItemEditorOpen(true);
@@ -675,13 +907,38 @@ export default function HomeScreen() {
                       />
                     );
                   })}
+
+                  {bulkIds.length > 0 && !editOrderMode ? (
+                    <Pressable
+                      onPress={() => checkAllActiveItems(bulkIds)}
+                      style={({ pressed }) => [
+                        styles.bulkFooterRow,
+                        {
+                          backgroundColor: palette.backgroundSoft,
+                          borderTopColor: palette.border,
+                          opacity: pressed ? 0.85 : 1,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name="checkmark-done-outline"
+                        size={14}
+                        color={palette.primary}
+                      />
+                      <Text
+                        style={[styles.bulkFooterText, { color: palette.primary }]}
+                      >
+                        {t.home.checkAll}
+                      </Text>
+                    </Pressable>
+                  ) : null}
                 </View>
               )}
-            </>
+            </View>
           )}
         </ScrollView>
 
-        {/* FLOATING STICKY PRIMARY CTA */}
+        {/* PRECISION NEO-SWISS CTA DOCK */}
         {!completedSession ? (
           <View
             style={[
@@ -699,10 +956,16 @@ export default function HomeScreen() {
                   backgroundColor:
                     checkedCount === 0
                       ? palette.surfaceMuted
-                      : allChecked
-                        ? palette.success
-                        : palette.primary,
-                  opacity: pressed ? 0.93 : 1,
+                      : palette.mode === 'dark'
+                        ? '#182234'
+                        : '#0F172A',
+                  borderColor:
+                    checkedCount === 0
+                      ? palette.border
+                      : palette.mode === 'dark'
+                        ? palette.borderStrong
+                        : '#0F172A',
+                  opacity: pressed ? 0.92 : 1,
                 },
               ]}
             >
@@ -710,49 +973,46 @@ export default function HomeScreen() {
                 style={[
                   styles.readyBtnText,
                   {
-                    color:
-                      checkedCount === 0
-                        ? palette.textMuted
-                        : palette.textOnPrimary,
-                    fontFamily: FONTS.bold,
+                    color: checkedCount === 0 ? palette.textMuted : '#FFFFFF',
                   },
                 ]}
               >
-                {t.home.readyButton}
+                {checkedCount === 0
+                  ? lang === 'en'
+                    ? 'Check one first'
+                    : 'Önce bir bak istersen'
+                  : allChecked
+                    ? lang === 'en'
+                      ? "All set, I'm out!"
+                      : 'Kafam rahat, çıkıyorum!'
+                    : t.home.readyButton}
               </Text>
+
               <View
                 style={[
-                  styles.readyCountPill,
+                  styles.confirmPill,
                   {
                     backgroundColor:
                       checkedCount === 0
                         ? palette.border
-                        : 'rgba(255,255,255,0.2)',
+                        : allChecked
+                          ? palette.success
+                          : palette.primary,
                   },
                 ]}
               >
                 <Text
                   style={[
-                    styles.readyCountText,
+                    styles.confirmPillText,
                     {
                       color:
-                        checkedCount === 0
-                          ? palette.textMuted
-                          : palette.textOnPrimary,
-                      fontFamily: FONTS.bold,
+                        checkedCount === 0 ? palette.textMuted : '#FFFFFF',
                     },
                   ]}
                 >
-                  {checkedCount}/{totalCount}
+                  {lang === 'en' ? 'CONFIRM' : 'ONAYLA'} →
                 </Text>
               </View>
-              <Ionicons
-                name="arrow-forward"
-                size={18}
-                color={
-                  checkedCount === 0 ? palette.textMuted : palette.textOnPrimary
-                }
-              />
             </Pressable>
           </View>
         ) : null}
@@ -773,23 +1033,16 @@ export default function HomeScreen() {
             style={[
               styles.actionSheet,
               cardShadow(palette),
-              { backgroundColor: palette.surface },
+              {
+                backgroundColor: palette.surface,
+                borderColor: palette.borderStrong,
+              },
             ]}
           >
-            <Text
-              style={[
-                styles.sheetTitle,
-                { color: palette.text, fontFamily: FONTS.bold },
-              ]}
-            >
+            <Text style={[styles.sheetTitle, { color: palette.text }]}>
               {t.home.photoChoiceTitle}
             </Text>
-            <Text
-              style={[
-                styles.sheetBody,
-                { color: palette.textSecondary, fontFamily: FONTS.regular },
-              ]}
-            >
+            <Text style={[styles.sheetBody, { color: palette.textSecondary }]}>
               {t.home.photoChoiceBody}
             </Text>
 
@@ -806,10 +1059,7 @@ export default function HomeScreen() {
                   color={palette.textOnPrimary}
                 />
                 <Text
-                  style={[
-                    styles.sheetBtnText,
-                    { color: palette.textOnPrimary, fontFamily: FONTS.bold },
-                  ]}
+                  style={[styles.sheetBtnText, { color: palette.textOnPrimary }]}
                 >
                   {t.home.takePhoto}
                 </Text>
@@ -839,7 +1089,6 @@ export default function HomeScreen() {
                   {
                     color:
                       Platform.OS === 'web' ? palette.textOnPrimary : palette.primary,
-                    fontFamily: FONTS.bold,
                   },
                 ]}
               >
@@ -849,13 +1098,16 @@ export default function HomeScreen() {
 
             <Pressable
               onPress={() => setPhotoSheetItem(null)}
-              style={[styles.sheetCancel, { backgroundColor: palette.surfaceMuted }]}
+              style={[
+                styles.sheetCancel,
+                {
+                  backgroundColor: palette.surfaceMuted,
+                  borderColor: palette.border,
+                },
+              ]}
             >
               <Text
-                style={[
-                  styles.sheetCancelText,
-                  { color: palette.textSecondary, fontFamily: FONTS.semibold },
-                ]}
+                style={[styles.sheetCancelText, { color: palette.textSecondary }]}
               >
                 {t.home.cancel}
               </Text>
@@ -885,6 +1137,34 @@ export default function HomeScreen() {
       <OptionalChecksModal
         visible={optionalModalOpen}
         onClose={() => setOptionalModalOpen(false)}
+      />
+
+      <ItemReminderModal
+        visible={Boolean(reminderModalItem)}
+        itemId={reminderModalItem?.id ?? null}
+        itemTitle={
+          reminderModalItem
+            ? getLocalizedItemTitle(reminderModalItem, lang)
+            : undefined
+        }
+        onClose={() => setReminderModalItem(null)}
+      />
+
+      <ItemCountdownModal
+        visible={Boolean(countdownModalItem)}
+        itemId={countdownModalItem?.id ?? null}
+        itemTitle={
+          countdownModalItem
+            ? getLocalizedItemTitle(countdownModalItem, lang)
+            : undefined
+        }
+        onClose={() => setCountdownModalItem(null)}
+      />
+
+      <QuickCheckInModal
+        visible={Boolean(quickMessageItem)}
+        itemId={quickMessageItem?.id ?? null}
+        onClose={() => setQuickMessageItem(null)}
       />
 
       <ItemEditorModal
@@ -949,271 +1229,389 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
     paddingTop: 12,
-    paddingBottom: 6,
+    paddingBottom: 10,
     gap: 10,
   },
-  brandGroup: {
+  brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 9,
+    flex: 1,
+  },
+  brandBlock: {
     flex: 1,
   },
   appTitle: {
-    fontSize: 23,
-    lineHeight: 27,
+    fontFamily: FONTS.display,
+    fontSize: 19.5,
+    lineHeight: 23,
+    letterSpacing: -0.65,
   },
   greetingMini: {
-    fontSize: 11.5,
-    marginTop: 1,
+    fontFamily: FONTS.medium,
+    fontSize: 11,
+    marginTop: 2,
   },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-  },
-  weatherChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    height: 36,
-    paddingHorizontal: 11,
-    borderRadius: RADII.pill,
-  },
-  weatherChipTemp: {
-    fontSize: 13,
-  },
-  weatherChipSub: {
-    fontSize: 11.5,
-  },
-  iconActionBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chipsScroll: {
-    flexGrow: 0,
-  },
-  chipsRow: {
-    paddingHorizontal: 18,
-    paddingVertical: 6,
     gap: 7,
   },
-  chip: {
+  scenarioBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: RADII.pill,
+    height: 34,
+    paddingHorizontal: 11,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    maxWidth: 155,
   },
-  chipText: {
-    fontSize: 12.5,
+  scenarioBtnText: {
+    fontFamily: FONTS.displaySemi,
+    fontSize: 12,
   },
-  chipAdd: {
+  iconSquareBtn: {
     width: 34,
     height: 34,
-    borderRadius: 17,
+    borderRadius: 10,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  verifiedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    borderWidth: 1.5,
+  },
+  verifiedBadgeText: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 10.5,
+    letterSpacing: 0.4,
+  },
   scrollContent: {
-    paddingHorizontal: 18,
-    paddingTop: 8,
+    paddingHorizontal: 16,
+    paddingTop: 2,
     paddingBottom: 20,
+  },
+  activeStack: {
     gap: 12,
+  },
+  sectionBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 2,
+    marginTop: 2,
+    gap: 6,
+  },
+  sectionEyebrow: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 9.5,
+    letterSpacing: 0.45,
+    flexShrink: 1,
+  },
+  sectionActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    flexWrap: 'nowrap',
+    flexShrink: 0,
+    justifyContent: 'flex-end',
+  },
+  shuffleChipBtn: {
+    width: 25,
+    height: 24,
+    borderRadius: 7,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  inlineActionChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3.5,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+    borderRadius: 7,
+    borderWidth: 1,
+  },
+  inlineActionText: {
+    fontFamily: FONTS.displaySemi,
+    fontSize: 10.5,
+  },
+  addInlineLink: {
+    fontFamily: FONTS.display,
+    fontSize: 11,
   },
   restoreWeatherRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    alignSelf: 'flex-start',
-    paddingHorizontal: 4,
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 4,
   },
   restoreWeatherText: {
+    fontFamily: FONTS.semibold,
     fontSize: 12,
   },
-  itemsList: {
-    gap: 9,
+  rushBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: RADII.md,
+    borderWidth: 1,
   },
-  stickyDock: {
-    paddingHorizontal: 18,
-    paddingTop: 8,
-    paddingBottom: 6,
+  rushBannerText: {
+    flex: 1,
+    fontFamily: FONTS.displaySemi,
+    fontSize: 12,
   },
-  readyBtn: {
-    width: '100%',
-    height: 52,
-    borderRadius: RADII.pill,
+  rushBannerReset: {
+    fontFamily: FONTS.display,
+    fontSize: 12,
+    textDecorationLine: 'underline',
+  },
+  tableCard: {
+    borderRadius: RADII.xl,
+    borderWidth: 1.5,
+    overflow: 'hidden',
+  },
+  bulkFooterRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 9,
+    gap: 6,
+    paddingVertical: 10,
+    borderTopWidth: 1,
   },
-  readyBtnText: {
-    fontSize: 15.5,
-  },
-  readyCountPill: {
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: RADII.pill,
-  },
-  readyCountText: {
+  bulkFooterText: {
+    fontFamily: FONTS.displaySemi,
     fontSize: 12,
-    fontVariant: ['tabular-nums'],
   },
   emptyBox: {
-    borderRadius: RADII.lg,
+    borderRadius: RADII.xl,
+    borderWidth: 1.5,
     padding: 24,
     alignItems: 'center',
   },
   emptyText: {
+    fontFamily: FONTS.medium,
+    fontSize: 13.5,
     textAlign: 'center',
-    fontSize: 14,
+    lineHeight: 20,
   },
-  peaceCard: {
+  stickyDock: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 10,
+  },
+  readyBtn: {
+    height: 52,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    paddingLeft: 18,
+    paddingRight: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  readyBtnText: {
+    fontFamily: FONTS.display,
+    fontSize: 14.5,
+    letterSpacing: -0.2,
+  },
+  confirmPill: {
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 9,
+  },
+  confirmPillText: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 11,
+    letterSpacing: 0.5,
+  },
+  /* Completed Bento View */
+  completedStack: {
+    gap: 12,
+  },
+  peaceBanner: {
     borderRadius: RADII.xl,
-    padding: 22,
-    gap: 13,
-    marginTop: 2,
+    padding: 18,
+    gap: 8,
   },
   peaceTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  peaceBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: RADII.pill,
+  peaceRecordTag: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 10,
+    letterSpacing: 0.9,
+    color: 'rgba(255,255,255,0.88)',
   },
-  peaceBadgeText: {
-    fontSize: 12.5,
+  peaceTimeChip: {
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
+    borderRadius: 6,
   },
-  peaceScenario: {
-    fontSize: 12.5,
+  peaceTimeChipText: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 12,
+    color: '#FFFFFF',
+    fontVariant: ['tabular-nums'],
   },
   peaceTitle: {
-    fontSize: 30,
-    lineHeight: 36,
+    fontFamily: FONTS.display,
+    fontSize: 25,
+    lineHeight: 30,
+    letterSpacing: -0.6,
+    color: '#FFFFFF',
+    marginTop: 2,
   },
   peaceSubtitle: {
-    fontSize: 14,
-    lineHeight: 21,
+    fontFamily: FONTS.regular,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: 'rgba(255,255,255,0.9)',
   },
-  peaceList: {
-    gap: 8,
-  },
-  peaceEventRow: {
+  verifiedRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 15,
-    paddingHorizontal: 11,
-    paddingVertical: 10,
-    gap: 10,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    gap: 11,
   },
-  peaceIconTile: {
-    width: 30,
-    height: 30,
-    borderRadius: 10,
+  verifiedCheckBox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  peaceEventLabel: {
+  verifiedLabel: {
     flex: 1,
+    fontFamily: FONTS.displaySemi,
     fontSize: 13.5,
   },
-  peaceEventTime: {
-    fontSize: 12,
-    fontVariant: ['tabular-nums'],
-  },
   miniThumbWrap: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
+    width: 26,
+    height: 26,
+    borderRadius: 6,
+    borderWidth: 1,
     overflow: 'hidden',
   },
   miniThumb: {
     width: '100%',
     height: '100%',
   },
-  peaceQuote: {
-    fontSize: 14,
-    textAlign: 'center',
-    marginTop: 2,
+  mapMiniPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
   },
-  peaceActions: {
-    gap: 9,
-    marginTop: 4,
+  mapMiniPillText: {
+    fontFamily: FONTS.displaySemi,
+    fontSize: 10.5,
   },
-  peacePrimaryBtn: {
-    height: 52,
-    borderRadius: RADII.pill,
+  verifiedTime: {
+    fontFamily: FONTS.mono,
+    fontSize: 11.5,
+    fontVariant: ['tabular-nums'],
+  },
+  miniBentoRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  miniBentoBox: {
+    flex: 1,
+    borderRadius: RADII.lg,
+    borderWidth: 1.5,
+    padding: 12,
+    gap: 4,
+  },
+  miniBentoEyebrow: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 9.5,
+    letterSpacing: 0.7,
+  },
+  miniBentoVal: {
+    fontFamily: FONTS.display,
+    fontSize: 13,
+  },
+  newDepartureBtn: {
+    height: 50,
+    borderRadius: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
+    marginTop: 2,
   },
-  peacePrimaryBtnText: {
-    fontSize: 15,
+  newDepartureBtnText: {
+    fontFamily: FONTS.display,
+    fontSize: 14.5,
   },
-  peaceSecondaryBtn: {
-    height: 46,
-    borderRadius: RADII.pill,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  peaceSecondaryBtnText: {
-    fontSize: 14,
-  },
+  /* Photo Sheet */
   sheetBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(6, 22, 20, 0.56)',
+    backgroundColor: 'rgba(15, 23, 42, 0.56)',
     justifyContent: 'flex-end',
-    alignItems: 'center',
     padding: 16,
   },
   actionSheet: {
-    width: '100%',
-    maxWidth: 400,
     borderRadius: RADII.xl,
+    borderWidth: 1.5,
     padding: 20,
     gap: 10,
   },
   sheetTitle: {
-    fontSize: 17,
+    fontFamily: FONTS.display,
+    fontSize: 18,
+    letterSpacing: -0.3,
   },
   sheetBody: {
-    fontSize: 13.5,
+    fontFamily: FONTS.regular,
+    fontSize: 13,
     lineHeight: 19,
     marginBottom: 4,
   },
   sheetBtn: {
     height: 48,
-    borderRadius: RADII.pill,
+    borderRadius: RADII.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
   },
   sheetBtnText: {
-    fontSize: 15,
+    fontFamily: FONTS.display,
+    fontSize: 14.5,
   },
   sheetCancel: {
     height: 44,
-    borderRadius: RADII.pill,
+    borderRadius: RADII.md,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: 2,
   },
   sheetCancelText: {
-    fontSize: 14,
+    fontFamily: FONTS.semibold,
+    fontSize: 13.5,
   },
 });

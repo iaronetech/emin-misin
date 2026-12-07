@@ -1,6 +1,14 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import { getSoundPreset } from '../domain/soundCatalog';
+import {
+  getSoundPreset,
+  resolveSmartSoundForWeatherContext,
+} from '../domain/soundCatalog';
+import {
+  parseTimeHHMM,
+  pickMedicationReminderCopy,
+} from '../domain/itemReminderLogic';
+import { pickWittyRoutineBody } from '../domain/wittyCopy';
 import { isForecastForDay } from '../domain/weatherLogic';
 import {
   computeNextInactiveTriggerDate,
@@ -9,6 +17,8 @@ import {
 } from '../domain/trollNotifications';
 import type {
   CheckSession,
+  ItemCountdownTimer,
+  ItemReminderConfig,
   Language,
   NotificationSoundId,
   NotificationTone,
@@ -50,7 +60,7 @@ export async function ensureNotificationPermissions(
             ? Notifications.AndroidImportance.LOW
             : Notifications.AndroidImportance.HIGH,
         vibrationPattern: [0, 200, 100, 200],
-        lightColor: '#0F544D',
+        lightColor: '#1D4ED8',
         sound: preset.fileName ?? undefined,
       });
     }
@@ -68,20 +78,22 @@ export async function ensureNotificationPermissions(
 function buildRoutineCopy(
   routine: RoutineReminder,
   language: Language,
-  tone: NotificationTone
+  tone: NotificationTone,
+  seed: number = Date.now()
 ): { title: string; body: string } {
   const appName = language === 'en' ? 'Are You Sure?' : 'Emin misin?';
+  const wittyBody = pickWittyRoutineBody(language, seed);
   if (language === 'en') {
     if (tone === 'troll') {
       return {
-        title: `As every mom says… ${routine.label}`,
-        body: 'Check your locks and stove before leaving, sweetheart — no walking back in shame!',
+        title: `Hold on — ${routine.label} 👀`,
+        body: wittyBody,
       };
     }
     if (tone === 'friendly') {
       return {
         title: `${appName} ${routine.label}`,
-        body: 'Quick check before heading out — door, stove, keys. Future-you says thanks!',
+        body: wittyBody,
       };
     }
     return {
@@ -92,14 +104,14 @@ function buildRoutineCopy(
 
   if (tone === 'troll') {
     return {
-      title: `Bir anne sözü der ki… (${routine.label})`,
-      body: 'Yavrum kapıya ocağa bakmadan fırlama! Sonra 2 durak sonra "acaba?" diye geri yürürsün.',
+      title: `Dur bir saniye — ${routine.label} 👀`,
+      body: wittyBody,
     };
   }
   if (tone === 'friendly') {
     return {
       title: `${appName} ${routine.label}`,
-      body: 'Çıkmadan hızlı bir bakış: kapı, ocak, anahtar tamam mı? Yolda kafan rahat olsun!',
+      body: wittyBody,
     };
   }
   return {
@@ -123,7 +135,9 @@ export async function syncRoutineNotifications(
   trollConfig?: TrollReminderConfig,
   sessions: CheckSession[] = [],
   forecast: WeatherForecastSnapshot | null = null,
-  soundId: NotificationSoundId = 'door-lock'
+  soundId: NotificationSoundId = 'door-lock',
+  itemReminders: Record<string, ItemReminderConfig> = {},
+  itemCountdowns: Record<string, ItemCountdownTimer> = {}
 ): Promise<string | null> {
   const preset = getSoundPreset(soundId);
   const soundSetting: string | boolean = preset.fileName ?? false;
@@ -146,8 +160,22 @@ export async function syncRoutineNotifications(
     const enabledRoutines = routines.filter(
       (r) => r.enabled && r.weekdays.length > 0
     );
+    const enabledItemReminders = Object.values(itemReminders).filter(
+      (cfg) =>
+        cfg.enabled &&
+        (cfg.mode === 'interval'
+          ? cfg.intervalHours >= 1
+          : cfg.dailyTimes.length > 0)
+    );
+    const nowMs = Date.now();
+    const activeCountdowns = Object.values(itemCountdowns).filter(
+      (t) => new Date(t.endsAt).getTime() > nowMs + 2000
+    );
     const shouldScheduleAnything =
-      enabledRoutines.length > 0 || Boolean(nextTrollDate);
+      enabledRoutines.length > 0 ||
+      enabledItemReminders.length > 0 ||
+      activeCountdowns.length > 0 ||
+      Boolean(nextTrollDate);
     if (!shouldScheduleAnything) return null;
 
     const granted = await ensureNotificationPermissions(soundId);
@@ -192,7 +220,85 @@ export async function syncRoutineNotifications(
       }
     }
 
-    // Schedule the smart "didn't check in today + weather" Mom-proverb / Troll alert
+    // Schedule hourly interval or daily medication / item reminders (uses pill-shake sound unless silent)
+    const medSoundId: NotificationSoundId =
+      soundId === 'silent' ? 'silent' : 'pill-shake';
+    const medPreset = getSoundPreset(medSoundId);
+    const medSoundSetting: string | boolean = medPreset.fileName ?? false;
+    if (enabledItemReminders.length > 0 && Platform.OS === 'android') {
+      await ensureNotificationPermissions(medSoundId);
+    }
+
+    for (const reminder of enabledItemReminders) {
+      const copy = pickMedicationReminderCopy(language, tone, reminder.note);
+      if (reminder.mode === 'interval') {
+        const seconds = Math.max(60, Math.round(reminder.intervalHours * 3600));
+        await Notifications.scheduleNotificationAsync({
+          content: {
+            title: copy.title,
+            body: copy.body,
+            sound: medSoundSetting,
+            data: { kind: 'item-reminder', itemId: reminder.itemId },
+          },
+          trigger: {
+            type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+            seconds,
+            repeats: true,
+            channelId: Platform.OS === 'android' ? medPreset.channelId : undefined,
+          },
+        });
+      } else {
+        for (const timeStr of reminder.dailyTimes) {
+          const parsed = parseTimeHHMM(timeStr);
+          if (!parsed) continue;
+          await Notifications.scheduleNotificationAsync({
+            content: {
+              title: copy.title,
+              body: copy.body,
+              sound: medSoundSetting,
+              data: { kind: 'item-reminder', itemId: reminder.itemId },
+            },
+            trigger: {
+              type: Notifications.SchedulableTriggerInputTypes.DAILY,
+              hour: parsed.hour,
+              minute: parsed.minute,
+              channelId: Platform.OS === 'android' ? medPreset.channelId : undefined,
+            },
+          });
+        }
+      }
+    }
+
+    // Schedule one-shot appliance / cooking countdown alerts (uses timer-ding sound unless silent)
+    const timerSoundId: NotificationSoundId =
+      soundId === 'silent' ? 'silent' : 'timer-ding';
+    const timerPreset = getSoundPreset(timerSoundId);
+    const timerSoundSetting: string | boolean = timerPreset.fileName ?? false;
+    if (activeCountdowns.length > 0 && Platform.OS === 'android') {
+      await ensureNotificationPermissions(timerSoundId);
+    }
+
+    for (const timer of activeCountdowns) {
+      const targetDate = new Date(timer.endsAt);
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title: language === 'en' ? `⏳ Time's up! ${timer.label}` : `⏳ Süre doldu! ${timer.label}`,
+          body:
+            language === 'en'
+              ? `Your ${timer.durationMinutes}-minute countdown finished — time to check!`
+              : `${timer.durationMinutes} dakikalık geri sayım bitti — bir göz atma zamanı!`,
+          sound: timerSoundSetting,
+          data: { kind: 'item-countdown', itemId: timer.itemId },
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          date: targetDate,
+          channelId: Platform.OS === 'android' ? timerPreset.channelId : undefined,
+        },
+      });
+    }
+
+    // Schedule the smart "didn't check in today + weather" alert with matching weather sound
     if (nextTrollDate) {
       // Today's real forecast must not be presented as tomorrow's weather.
       const usable =
@@ -201,17 +307,22 @@ export async function syncRoutineNotifications(
           : null;
       const context = resolveTrollWeatherContext(usable);
       const trollMsg = pickTrollNotification(context, language, usable);
+      const ctxSoundId = resolveSmartSoundForWeatherContext(context, soundId);
+      const ctxPreset = getSoundPreset(ctxSoundId);
+      if (Platform.OS === 'android' && ctxSoundId !== soundId) {
+        await ensureNotificationPermissions(ctxSoundId);
+      }
       await Notifications.scheduleNotificationAsync({
         content: {
           title: trollMsg.title,
           body: trollMsg.body,
-          sound: soundSetting,
+          sound: ctxPreset.fileName ?? false,
           data: { kind: 'troll-inactive-weather', context },
         },
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.DATE,
           date: nextTrollDate,
-          channelId: Platform.OS === 'android' ? preset.channelId : undefined,
+          channelId: Platform.OS === 'android' ? ctxPreset.channelId : undefined,
         },
       });
     }

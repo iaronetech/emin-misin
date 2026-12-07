@@ -7,20 +7,23 @@ import {
   View,
 } from 'react-native';
 import {
-  PlayfairDisplay_600SemiBold,
-  PlayfairDisplay_700Bold_Italic,
-} from '@expo-google-fonts/playfair-display';
+  IBMPlexMono_500Medium,
+  IBMPlexMono_600SemiBold,
+  IBMPlexMono_700Bold,
+} from '@expo-google-fonts/ibm-plex-mono';
 import {
-  PlusJakartaSans_400Regular,
-  PlusJakartaSans_500Medium,
-  PlusJakartaSans_600SemiBold,
-  PlusJakartaSans_700Bold,
-} from '@expo-google-fonts/plus-jakarta-sans';
+  Manrope_400Regular,
+  Manrope_500Medium,
+  Manrope_600SemiBold,
+  Manrope_700Bold,
+  Manrope_800ExtraBold,
+} from '@expo-google-fonts/manrope';
 import { useFonts } from 'expo-font';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { InAppNotificationBanner } from '../src/components/InAppNotificationBanner';
+import { LaunchSplashOverlay } from '../src/components/LaunchSplashOverlay';
 import { AppProvider, useApp } from '../src/store/AppContext';
 
 // Import geofencing once at root so background TaskManager task registers at launch
@@ -33,12 +36,14 @@ function RootNavigator() {
   const { width, height } = useWindowDimensions();
 
   const [fontsLoaded, fontError] = useFonts({
-    PlusJakartaSans_400Regular,
-    PlusJakartaSans_500Medium,
-    PlusJakartaSans_600SemiBold,
-    PlusJakartaSans_700Bold,
-    PlayfairDisplay_600SemiBold,
-    PlayfairDisplay_700Bold_Italic,
+    Manrope_400Regular,
+    Manrope_500Medium,
+    Manrope_600SemiBold,
+    Manrope_700Bold,
+    Manrope_800ExtraBold,
+    IBMPlexMono_500Medium,
+    IBMPlexMono_600SemiBold,
+    IBMPlexMono_700Bold,
   });
   const [fontTimedOut, setFontTimedOut] = useState(false);
 
@@ -88,6 +93,7 @@ function RootNavigator() {
         <Stack.Screen name="onboarding" />
       </Stack>
       <InAppNotificationBanner />
+      <LaunchSplashOverlay />
     </View>
   );
 
@@ -144,12 +150,12 @@ const styles = StyleSheet.create({
   phoneCanvas: {
     width: 420,
     flex: 1,
-    borderRadius: 34,
-    borderWidth: 1,
+    borderRadius: 30,
+    borderWidth: 1.5,
     overflow: 'hidden',
-    shadowOffset: { width: 0, height: 22 },
-    shadowOpacity: 0.16,
-    shadowRadius: 42,
+    shadowOffset: { width: 0, height: 20 },
+    shadowOpacity: 0.14,
+    shadowRadius: 38,
   },
   loading: {
     flex: 1,

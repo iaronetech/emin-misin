@@ -20,11 +20,20 @@ import {
   getWeatherCompactHint,
   isForecastForDay,
 } from '../src/domain/weatherLogic.ts';
-import { createInitialState } from '../src/domain/defaults.ts';
+import {
+  deriveSmartContextAlerts,
+  formatSunsetHHMM,
+} from '../src/domain/smartContextLogic.ts';
+import { createInitialState, DEFAULT_SCENARIOS } from '../src/domain/defaults.ts';
 import { buildWidgetSnapshot } from '../src/domain/widgetLogic.ts';
 import {
+  applyItemCriticalToScenarios,
   BUILT_IN_OPTIONAL_CATALOG,
   isCatalogItemEnabledInScenario,
+  matchesSearchQuery,
+  normalizeSearchText,
+  PROMOTED_CRITICAL_V5_IDS,
+  resolveEffectiveCritical,
   toggleCatalogItemInScenario,
 } from '../src/domain/optionalCatalog.ts';
 import {
@@ -37,7 +46,41 @@ import {
   getSoundPreset,
   NOTIFICATION_SOUND_PRESETS,
   resolveSmartSoundForItem,
+  resolveSmartSoundForWeatherContext,
 } from '../src/domain/soundCatalog.ts';
+import {
+  getItemEmoji,
+  getItemJokePoolSize,
+  getWittyItemSubtitle,
+  pickWittyPeaceSubtitle,
+  pickWittyRoutineBody,
+} from '../src/domain/wittyCopy.ts';
+import {
+  buildParkingMapUrl,
+  formatLocationSummary,
+  isLocationCaptureItem,
+  PARKING_ITEM_ID,
+} from '../src/domain/parkingLocationLogic.ts';
+import {
+  computeNextReminderDate,
+  createDefaultItemReminder,
+  formatReminderBadge,
+  isReminderSupportedItem,
+  MEDICATION_ITEM_ID,
+  normalizeTimeHHMM,
+  pickMedicationReminderCopy,
+} from '../src/domain/itemReminderLogic.ts';
+import {
+  buildSmsUrl,
+  buildWhatsAppUrl,
+  computeWorryReportCard,
+  formatCountdownRemaining,
+  getQuickMessageTemplates,
+  getRemainingCountdownMs,
+  isCountdownSupportedItem,
+  isQuickMessageItem,
+  normalizePhoneForWhatsApp,
+} from '../src/domain/smartFeaturesLogic.ts';
 import type {
   ActiveDepartureState,
   CheckSession,
@@ -371,6 +414,16 @@ test('optional catalog toggles built-in and custom checks ON and OFF cleanly', (
   updated = toggleCatalogItemInScenario(updated, teethItem, true);
   assert.equal(updated.items.filter((i) => i.id === teethItem.id).length, 1);
   assert.equal(isCatalogItemEnabledInScenario(updated, teethItem.id), true);
+
+  // Turkish accent-insensitive & multi-token search
+  assert.equal(normalizeSearchText('İstanbulkart Ütü Çanta'), 'istanbulkart utu canta');
+  const transit = BUILT_IN_OPTIONAL_CATALOG.find((i) => i.id === 'opt-transit-card')!;
+  const iron = BUILT_IN_OPTIONAL_CATALOG.find((i) => i.id === 'opt-unplug-iron')!;
+  const carPark = BUILT_IN_OPTIONAL_CATALOG.find((i) => i.id === 'opt-car-lights-park')!;
+  assert.equal(matchesSearchQuery('istanbulkart', [transit.title, transit.subtitle]), true);
+  assert.equal(matchesSearchQuery('utu', [iron.title, iron.subtitle]), true);
+  assert.equal(matchesSearchQuery('araba far', [carPark.title, carPark.subtitle]), true);
+  assert.equal(matchesSearchQuery('kombinezon', [transit.title, transit.subtitle]), false);
 });
 
 test('troll notification engine matches weather, schedules inactive nudges, and supports mom-proverb geofence tone', () => {
@@ -423,9 +476,15 @@ test('troll notification engine matches weather, schedules inactive nudges, and 
   assert.match(enTrollGeofence.title, /mom/i);
 });
 
-test('notification sound catalog maps door, keys, pets, and rain to distinct sound presets', () => {
-  assert.equal(NOTIFICATION_SOUND_PRESETS.length, 7);
+test('notification sound catalog maps door, stove, cold wind, car, pills, plugs, timer, keys, pets, and rain to distinct sound presets', () => {
+  assert.equal(NOTIFICATION_SOUND_PRESETS.length, 13);
   assert.equal(getSoundPreset('door-lock').fileName, 'door_lock.wav');
+  assert.equal(getSoundPreset('stove-fire').fileName, 'stove_fire.wav');
+  assert.equal(getSoundPreset('cold-wind').fileName, 'cold_wind.wav');
+  assert.equal(getSoundPreset('car-beep').fileName, 'car_beep.wav');
+  assert.equal(getSoundPreset('pill-shake').fileName, 'pill_shake.wav');
+  assert.equal(getSoundPreset('power-switch').fileName, 'power_switch.wav');
+  assert.equal(getSoundPreset('timer-ding').fileName, 'timer_ding.wav');
   assert.equal(getSoundPreset('cat-meow').fileName, 'cat_meow.wav');
   assert.equal(getSoundPreset('keys-jingle').fileName, 'keys_jingle.wav');
   assert.equal(getSoundPreset('silent').fileName, null);
@@ -437,6 +496,55 @@ test('notification sound catalog maps door, keys, pets, and rain to distinct sou
       title: 'Kapıyı kilitledin mi?',
     }),
     'door-lock'
+  );
+  assert.equal(
+    resolveSmartSoundForItem({
+      id: 'stove-off',
+      icon: 'flame-outline',
+      title: 'Ocağı kontrol ettin mi?',
+    }),
+    'stove-fire'
+  );
+  assert.equal(
+    resolveSmartSoundForItem({
+      id: 'weather-cold-jacket',
+      icon: 'thermometer-outline',
+      title: 'Üstüne bir şey aldın mı?',
+      weatherKind: 'cold-evening',
+    }),
+    'cold-wind'
+  );
+  assert.equal(
+    resolveSmartSoundForItem({
+      id: 'opt-car-parked-location',
+      icon: 'location-outline',
+      title: 'Arabayı park ettiğin yeri hatırlıyor musun?',
+    }),
+    'car-beep'
+  );
+  assert.equal(
+    resolveSmartSoundForItem({
+      id: 'opt-medications',
+      icon: 'medkit-outline',
+      title: 'İlacını içtin mi?',
+    }),
+    'pill-shake'
+  );
+  assert.equal(
+    resolveSmartSoundForItem({
+      id: 'opt-unplug-iron',
+      icon: 'flash-outline',
+      title: 'Ütü / saç düzleştirici / kahve makinesi prizden çekili mi?',
+    }),
+    'power-switch'
+  );
+  assert.equal(
+    resolveSmartSoundForItem({
+      id: 'opt-morning-alarm',
+      icon: 'alarm-outline',
+      title: 'Sabah alarmı kurulu mu?',
+    }),
+    'timer-ding'
   );
   assert.equal(
     resolveSmartSoundForItem({
@@ -471,6 +579,12 @@ test('notification sound catalog maps door, keys, pets, and rain to distinct sou
     }),
     'soft-chime'
   );
+
+  // Weather context notification sounds
+  assert.equal(resolveSmartSoundForWeatherContext('rain', 'door-lock'), 'rain-drop');
+  assert.equal(resolveSmartSoundForWeatherContext('cold-evening', 'door-lock'), 'cold-wind');
+  assert.equal(resolveSmartSoundForWeatherContext('wind', 'door-lock'), 'cold-wind');
+  assert.equal(resolveSmartSoundForWeatherContext('cold-evening', 'silent'), 'silent');
 });
 
 test('incomplete departures are never reassured', () => {
@@ -550,4 +664,418 @@ test('the door closes step by step and shuts only when everything is checked', (
     assert.ok(doorOpenness(n, 8) > 0.2);
   }
   assert.equal(doorOpenness(8, 8), 0);
+});
+
+test('wittyCopy rotates distinct jokes per item across seeds, item bumps, weather cards, and notifications', () => {
+  const doorItem = sampleScenario.items[0];
+  const stoveItem = sampleScenario.items[1];
+
+  // Built-in items rotate to distinct jokes across consecutive seeds & item bumps (TR & EN)
+  for (const lang of ['tr', 'en'] as const) {
+    const poolSize = getItemJokePoolSize(doorItem.id);
+    assert.ok(poolSize >= 4);
+
+    const doorJokes = new Set(
+      Array.from({ length: poolSize }, (_, seed) =>
+        getWittyItemSubtitle(doorItem, lang, seed, 0)
+      )
+    );
+    assert.equal(doorJokes.size, poolSize);
+
+    // Individual item bump changes just that item's joke
+    const before = getWittyItemSubtitle(stoveItem, lang, 10, 0);
+    const after = getWittyItemSubtitle(stoveItem, lang, 10, 1);
+    assert.notEqual(before, after);
+
+    // Every built-in optional catalog item has its own rotating jokes
+    assert.ok(BUILT_IN_OPTIONAL_CATALOG.length >= 38);
+    for (const optItem of BUILT_IN_OPTIONAL_CATALOG) {
+      assert.notEqual(
+        getWittyItemSubtitle(optItem, lang, 0, 0),
+        getWittyItemSubtitle(optItem, lang, 1, 0),
+        `Expected rotating jokes for ${optItem.id} (${lang})`
+      );
+    }
+
+    // Weather item preserves forecast prefix while rotating jokes
+    const coldForecast = buildSimulatedWeatherForecast('cold-evening');
+    const coldItem = deriveWeatherSuggestions(coldForecast)[0];
+    const w0 = getWittyItemSubtitle(coldItem, lang, 0, 0);
+    const w1 = getWittyItemSubtitle(coldItem, lang, 1, 0);
+    assert.match(w0, /8°C/);
+    assert.notEqual(w0, w1);
+
+    // Custom item without custom subtitle draws rotating witty lines
+    const customEmpty = { id: 'custom_123', subtitle: '', subtitleEn: '' };
+    assert.notEqual(
+      getWittyItemSubtitle(customEmpty, lang, 0, 0),
+      getWittyItemSubtitle(customEmpty, lang, 1, 0)
+    );
+
+    // Routine & peace notification copies rotate too
+    assert.notEqual(pickWittyRoutineBody(lang, 0), pickWittyRoutineBody(lang, 1));
+    assert.notEqual(
+      pickWittyPeaceSubtitle(lang, '08:42', 6, 0),
+      pickWittyPeaceSubtitle(lang, '08:42', 6, 1)
+    );
+  }
+
+  // Every built-in & optional item + custom keyword items get relevant emojis
+  assert.equal(getItemEmoji(doorItem), '🔐');
+  assert.equal(getItemEmoji(stoveItem), '🔥');
+  assert.equal(getItemEmoji({ title: 'Kedi maması tamam mı?' }), '🐱');
+  assert.equal(getItemEmoji({ title: 'Ütü prizden çekildi mi?' }), '🔌');
+  for (const optItem of BUILT_IN_OPTIONAL_CATALOG) {
+    assert.ok(getItemEmoji(optItem).length > 0, `Expected emoji for ${optItem.id}`);
+  }
+});
+
+test('parking location item auto-capture metadata, map URLs, and summary formatting work across platforms', () => {
+  const parkingItem = BUILT_IN_OPTIONAL_CATALOG.find((i) => i.id === PARKING_ITEM_ID);
+  assert.ok(parkingItem, 'Expected parking location item in optional catalog');
+  assert.equal(isLocationCaptureItem(parkingItem), true);
+  assert.equal(getItemEmoji(parkingItem), '🅿️');
+  assert.equal(isLocationCaptureItem(sampleScenario.items[0]), false);
+
+  const locWithLabel = {
+    latitude: 40.981234,
+    longitude: 29.063456,
+    label: 'Bağdat Cad., Kadıköy',
+    capturedAt: '2026-12-07T18:00:00.000Z',
+  };
+  assert.equal(formatLocationSummary(locWithLabel), 'Bağdat Cad., Kadıköy');
+
+  const locCoordsOnly = {
+    latitude: 40.981234,
+    longitude: 29.063456,
+    capturedAt: '2026-12-07T18:00:00.000Z',
+  };
+  assert.equal(formatLocationSummary(locCoordsOnly), '40.98123, 29.06346');
+
+  assert.match(buildParkingMapUrl(locWithLabel, 'ios', 'tr'), /^https:\/\/maps\.apple\.com\/\?ll=40\.981234,29\.063456/);
+  assert.match(buildParkingMapUrl(locWithLabel, 'android', 'tr'), /^geo:40\.981234,29\.063456/);
+  assert.equal(
+    buildParkingMapUrl(locCoordsOnly, 'web', 'tr'),
+    'https://www.google.com/maps/search/?api=1&query=40.981234,29.063456'
+  );
+});
+
+test('medication item reminder supports hourly interval and daily times with TR/EN badge and copy', () => {
+  const medItem = BUILT_IN_OPTIONAL_CATALOG.find((i) => i.id === MEDICATION_ITEM_ID);
+  assert.ok(medItem, 'Expected medication item in optional catalog');
+  assert.equal(isReminderSupportedItem(medItem), true);
+  assert.equal(getItemEmoji(medItem), '💊');
+  assert.equal(isReminderSupportedItem(sampleScenario.items[0]), false);
+
+  // Interval mode badge & next trigger
+  const now = new Date(2026, 11, 7, 10, 0, 0);
+  const intervalCfg = {
+    ...createDefaultItemReminder(MEDICATION_ITEM_ID),
+    enabled: true,
+    mode: 'interval' as const,
+    intervalHours: 6,
+    note: 'Vitamin D',
+  };
+  assert.equal(formatReminderBadge(intervalCfg, 'tr'), 'Her 6 saatte · Vitamin D');
+  assert.equal(formatReminderBadge(intervalCfg, 'en'), 'Every 6h · Vitamin D');
+  const nextInt = computeNextReminderDate(intervalCfg, now)!;
+  assert.equal(nextInt.getHours(), 16);
+
+  // Daily mode badge, custom HH:MM normalization & rollover to next day
+  assert.equal(normalizeTimeHHMM('8:30'), '08:30');
+  assert.equal(normalizeTimeHHMM('21.05'), '21:05');
+  assert.equal(normalizeTimeHHMM('25:99'), null);
+
+  const dailyCfg = {
+    ...createDefaultItemReminder(MEDICATION_ITEM_ID),
+    enabled: true,
+    mode: 'daily' as const,
+    dailyTimes: ['09:00', '21:00'],
+  };
+  assert.equal(formatReminderBadge(dailyCfg, 'tr'), '09:00 · 21:00');
+  const nextSameDay = computeNextReminderDate(dailyCfg, now)!;
+  assert.equal(nextSameDay.getDate(), 7);
+  assert.equal(nextSameDay.getHours(), 21);
+
+  const lateNight = new Date(2026, 11, 7, 22, 30, 0);
+  const nextTomorrow = computeNextReminderDate(dailyCfg, lateNight)!;
+  assert.equal(nextTomorrow.getDate(), 8);
+  assert.equal(nextTomorrow.getHours(), 9);
+
+  // Rotating witty notification copy
+  const c0 = pickMedicationReminderCopy('tr', 'friendly', 'Antibiyotik', 0);
+  const c1 = pickMedicationReminderCopy('tr', 'friendly', 'Antibiyotik', 1);
+  assert.match(c0.title, /Antibiyotik/);
+  assert.notEqual(c0.body, c1.body);
+});
+
+test('cross-cultural catalog, 13 scenarios, countdowns, quick check-in messages, and Worry Report Card work cleanly', () => {
+  // 80+ optional items & 13 built-in scenarios all have rotating jokes & emojis
+  assert.ok(BUILT_IN_OPTIONAL_CATALOG.length >= 80);
+  assert.equal(DEFAULT_SCENARIOS[0].name, 'Günlük');
+  assert.equal(
+    isQuickMessageItem(
+      BUILT_IN_OPTIONAL_CATALOG.find((i) => i.id === 'opt-night-safe-return')!
+    ),
+    true
+  );
+  assert.equal(
+    isQuickMessageItem(
+      BUILT_IN_OPTIONAL_CATALOG.find((i) => i.id === 'opt-birthday-anniversary')!
+    ),
+    true
+  );
+  assert.equal(
+    isCountdownSupportedItem(
+      BUILT_IN_OPTIONAL_CATALOG.find((i) => i.id === 'opt-wet-laundry')!
+    ),
+    true
+  );
+  assert.equal(
+    resolveSmartSoundForItem(
+      BUILT_IN_OPTIONAL_CATALOG.find((i) => i.id === 'opt-hair-styler-unplugged')!
+    ),
+    'power-switch'
+  );
+  assert.equal(
+    resolveSmartSoundForItem(
+      BUILT_IN_OPTIONAL_CATALOG.find((i) => i.id === 'opt-candle-incense')!
+    ),
+    'stove-fire'
+  );
+  assert.equal(DEFAULT_SCENARIOS.length, 13);
+  for (const sc of DEFAULT_SCENARIOS) {
+    for (const item of sc.items) {
+      assert.ok(getItemEmoji(item).length > 0, `Missing emoji for ${item.id}`);
+      assert.notEqual(
+        getWittyItemSubtitle(item, 'tr', 0, 0),
+        getWittyItemSubtitle(item, 'tr', 1, 0),
+        `Expected rotating TR jokes for ${item.id}`
+      );
+      assert.notEqual(
+        getWittyItemSubtitle(item, 'en', 0, 0),
+        getWittyItemSubtitle(item, 'en', 1, 0),
+        `Expected rotating EN jokes for ${item.id}`
+      );
+    }
+  }
+  for (const item of BUILT_IN_OPTIONAL_CATALOG) {
+    assert.ok(getItemEmoji(item).length > 0, `Missing emoji for ${item.id}`);
+    assert.notEqual(
+      getWittyItemSubtitle(item, 'tr', 0, 0),
+      getWittyItemSubtitle(item, 'tr', 1, 0),
+      `Expected rotating TR jokes for ${item.id}`
+    );
+    assert.notEqual(
+      getWittyItemSubtitle(item, 'en', 0, 0),
+      getWittyItemSubtitle(item, 'en', 1, 0),
+      `Expected rotating EN jokes for ${item.id}`
+    );
+  }
+
+  // Appliance countdown logic
+  assert.equal(isCountdownSupportedItem({ id: 'stove-off' }), true);
+  assert.equal(isCountdownSupportedItem({ id: 'opt-appliances-off' }), true);
+  assert.equal(isCountdownSupportedItem({ id: 'door-lock' }), false);
+
+  const nowMs = Date.UTC(2026, 11, 7, 12, 0, 0);
+  const timer = {
+    itemId: 'stove-off',
+    label: 'Ocak',
+    durationMinutes: 15,
+    endsAt: new Date(nowMs + 125_000).toISOString(),
+  };
+  assert.equal(getRemainingCountdownMs(timer, nowMs), 125_000);
+  assert.equal(formatCountdownRemaining(125_000, 'tr'), '02:05');
+  assert.equal(formatCountdownRemaining(0, 'tr'), 'Süre doldu!');
+
+  // Quick check-in WhatsApp & SMS links (with Turkish 05XX normalization)
+  assert.equal(isQuickMessageItem({ id: 'opt-check-in-message' }), true);
+  assert.equal(normalizePhoneForWhatsApp('0532 123 45 67'), '905321234567');
+  const tplsTr = getQuickMessageTemplates('tr', 'Anne');
+  assert.equal(tplsTr.length, 4);
+  assert.match(tplsTr[0].text, /Anne/);
+  assert.match(
+    buildWhatsAppUrl('0532 123 45 67', 'Evden çıktım'),
+    /^https:\/\/wa\.me\/905321234567\?text=/
+  );
+  assert.match(buildSmsUrl('05321234567', 'Vardım', 'ios'), /^sms:05321234567&body=/);
+
+  // Worry Report Card ("Kaygı Karnesi")
+  const emptyReport = computeWorryReportCard([], null, 'tr');
+  assert.equal(emptyReport.totalWorriesSilenced, 0);
+  assert.match(emptyReport.rankTitle, /Çaylak/);
+
+  const s1 = makeSession('r1', '2026-12-07T08:30:00.000Z', 'file:///door.jpg');
+  const s2 = makeSession('r2', '2026-12-07T14:30:00.000Z');
+  const report = computeWorryReportCard(
+    [s1, s2],
+    { latitude: 41.0, longitude: 29.0, capturedAt: '2026-12-07T08:30:00.000Z' },
+    'tr'
+  );
+  assert.equal(report.totalWorriesSilenced, 4);
+  assert.equal(report.parkingSavesCount, 1);
+  assert.equal(report.topPhotoWorry?.itemId, 'door-lock');
+  assert.ok(report.highlights.length >= 2);
+});
+
+test('v5 promoted critical items and interactive critical overrides work across scenarios and catalog', () => {
+  assert.equal(PROMOTED_CRITICAL_V5_IDS.length, 14);
+  const allById = new Map<string, { id: string; isCritical: boolean }>();
+  for (const sc of DEFAULT_SCENARIOS) {
+    for (const it of sc.items) allById.set(it.id, it);
+  }
+  for (const it of BUILT_IN_OPTIONAL_CATALOG) {
+    allById.set(it.id, it);
+  }
+  for (const id of PROMOTED_CRITICAL_V5_IDS) {
+    const found = allById.get(id);
+    assert.ok(found, `Promoted critical item missing: ${id}`);
+    assert.equal(found.isCritical, true, `Expected ${id} to default to isCritical=true`);
+  }
+
+  // Override critical OFF and ON
+  const keysItem = allById.get('keys-taken')!;
+  const perfumeItem = BUILT_IN_OPTIONAL_CATALOG.find((i) => i.id === 'opt-perfume-deo')!;
+  assert.equal(resolveEffectiveCritical(keysItem, undefined), true);
+  assert.equal(resolveEffectiveCritical(keysItem, { 'keys-taken': false }), false);
+  assert.equal(resolveEffectiveCritical(perfumeItem, undefined), false);
+  assert.equal(resolveEffectiveCritical(perfumeItem, { 'opt-perfume-deo': true }), true);
+
+  // applyItemCriticalToScenarios updates existing scenario items cleanly
+  const toggledOff = applyItemCriticalToScenarios(DEFAULT_SCENARIOS, 'keys-taken', false);
+  assert.equal(
+    toggledOff[0].items.find((i) => i.id === 'keys-taken')?.isCritical,
+    false
+  );
+
+  // toggleCatalogItemInScenario honors criticalOverride when enabling a catalog item
+  const withPerfumeCritical = toggleCatalogItemInScenario(
+    DEFAULT_SCENARIOS[0],
+    perfumeItem,
+    true,
+    true
+  );
+  const addedPerfume = withPerfumeCritical.items.find((i) => i.id === 'opt-perfume-deo');
+  assert.equal(addedPerfume?.enabled, true);
+  assert.equal(addedPerfume?.isCritical, true);
+});
+
+test('extended weather alerts and live smart context engine trigger accurately with jokes, emojis, and sounds', () => {
+  // Extended weather cards: rain laundry, storm, freeze, temp-swing, heat car, pollen
+  const rainItems = deriveWeatherSuggestions(buildSimulatedWeatherForecast('rain'));
+  assert.ok(rainItems.some((i) => i.id === 'weather-rain-laundry'));
+
+  const stormItems = deriveWeatherSuggestions(buildSimulatedWeatherForecast('storm'));
+  const stormCard = stormItems.find((i) => i.id === 'weather-storm-plugs');
+  assert.ok(stormCard);
+  assert.equal(stormCard.isCritical, true);
+  assert.equal(resolveSmartSoundForItem(stormCard), 'rain-drop');
+
+  const freezeItems = deriveWeatherSuggestions(buildSimulatedWeatherForecast('freeze'));
+  const freezeCard = freezeItems.find((i) => i.id === 'weather-freeze-alert');
+  assert.ok(freezeCard);
+  assert.equal(freezeCard.isCritical, true);
+  assert.equal(resolveSmartSoundForItem(freezeCard), 'cold-wind');
+
+  const swingItems = deriveWeatherSuggestions(buildSimulatedWeatherForecast('temp-swing'));
+  assert.ok(swingItems.some((i) => i.id === 'weather-temp-swing'));
+
+  const sunItems = deriveWeatherSuggestions(buildSimulatedWeatherForecast('sun'));
+  assert.ok(sunItems.some((i) => i.id === 'weather-heat-car'));
+
+  const pollenItems = deriveWeatherSuggestions(buildSimulatedWeatherForecast('pollen'));
+  const pollenCard = pollenItems.find((i) => i.id === 'weather-pollen-alert');
+  assert.ok(pollenCard);
+  assert.equal(resolveSmartSoundForItem(pollenCard), 'pill-shake');
+
+  // Smart live context triggers
+  assert.equal(formatSunsetHHMM('2026-12-08T17:38'), '17:38');
+
+  // Sunday evening, month-end, low battery, sunset approaching, stale parking, tomorrow rain
+  const sundayMonthEnd = new Date(2026, 10, 29, 18, 15, 0); // Sun Nov 29, 2026 18:15 (1 day left in Nov)
+  const smartAlerts = deriveSmartContextAlerts({
+    now: sundayMonthEnd,
+    batteryPercent: 24,
+    isCharging: false,
+    forecast: {
+      ...buildSimulatedWeatherForecast('rain'),
+      sunsetIso: '2026-11-29T17:45',
+      tomorrowPrecipProbabilityMax: 80,
+    },
+    activeScenarioId: 'daily-departure',
+    lastParkedLocation: {
+      latitude: 41.01,
+      longitude: 28.98,
+      capturedAt: new Date(sundayMonthEnd.getTime() - 12 * 3_600_000).toISOString(),
+    },
+  });
+  const ids = smartAlerts.map((a) => a.id);
+  assert.ok(ids.includes('smart-battery-low'));
+  assert.ok(ids.includes('smart-sunset-approaching'));
+  assert.ok(ids.includes('smart-sunday-evening'));
+  assert.ok(ids.includes('smart-month-end-bills'));
+  assert.ok(ids.includes('smart-stale-parking'));
+  assert.ok(ids.includes('smart-tomorrow-rain'));
+
+  // Low battery <= 25% becomes critical & plays power-switch; charging suppresses it
+  const batteryAlert = smartAlerts.find((a) => a.id === 'smart-battery-low')!;
+  assert.equal(batteryAlert.isCritical, true);
+  assert.equal(resolveSmartSoundForItem(batteryAlert), 'power-switch');
+
+  const chargingAlerts = deriveSmartContextAlerts({
+    now: new Date(2026, 10, 15, 11, 0, 0),
+    batteryPercent: 20,
+    isCharging: true,
+    forecast: null,
+    activeScenarioId: 'daily-departure',
+    lastParkedLocation: null,
+  });
+  assert.ok(!chargingAlerts.some((a) => a.id === 'smart-battery-low'));
+
+  // Late night fires at 23:10 on daily-departure, suppressed on before-bed
+  const lateNightAlerts = deriveSmartContextAlerts({
+    now: new Date(2026, 10, 15, 23, 10, 0),
+    batteryPercent: 80,
+    isCharging: false,
+    forecast: null,
+    activeScenarioId: 'daily-departure',
+    lastParkedLocation: null,
+  });
+  assert.ok(lateNightAlerts.some((a) => a.id === 'smart-late-night'));
+
+  const bedScenarioAlerts = deriveSmartContextAlerts({
+    now: new Date(2026, 10, 15, 23, 10, 0),
+    batteryPercent: 80,
+    isCharging: false,
+    forecast: null,
+    activeScenarioId: 'before-bed',
+    lastParkedLocation: null,
+  });
+  assert.ok(!bedScenarioAlerts.some((a) => a.id === 'smart-late-night'));
+
+  // All dynamic alerts have vibrant emojis and rotating TR/EN jokes
+  const allDynamic = [
+    ...rainItems,
+    ...stormItems,
+    ...freezeItems,
+    ...swingItems,
+    ...sunItems,
+    ...pollenItems,
+    ...smartAlerts,
+    ...lateNightAlerts,
+  ];
+  for (const item of allDynamic) {
+    assert.ok(getItemEmoji(item).length > 0, `Missing emoji for ${item.id}`);
+    assert.notEqual(
+      getWittyItemSubtitle(item, 'tr', 0, 0),
+      getWittyItemSubtitle(item, 'tr', 1, 0),
+      `Expected rotating TR joke for ${item.id}`
+    );
+    assert.notEqual(
+      getWittyItemSubtitle(item, 'en', 0, 0),
+      getWittyItemSubtitle(item, 'en', 1, 0),
+      `Expected rotating EN joke for ${item.id}`
+    );
+  }
 });

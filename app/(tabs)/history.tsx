@@ -18,6 +18,8 @@ import {
   getLocalizedScenarioName,
   groupSessionsByDay,
 } from '../../src/domain/logic';
+import { getItemEmoji } from '../../src/domain/wittyCopy';
+import { openLocationInMaps } from '../../src/services/parkingLocation';
 import { useApp } from '../../src/store/AppContext';
 import {
   cardShadow,
@@ -60,10 +62,10 @@ export default function HistoryScreen() {
           <Text
             style={[
               styles.title,
-              { color: palette.primary, fontFamily: FONTS.display },
+              { color: palette.text, fontFamily: FONTS.display },
             ]}
           >
-            {t.history.title}
+            {t.history.title.toLocaleUpperCase(lang === 'tr' ? 'tr-TR' : 'en-US')}
           </Text>
           <Text
             style={[
@@ -87,6 +89,9 @@ export default function HistoryScreen() {
                   {
                     backgroundColor:
                       scenarioFilter === 'all' ? palette.primary : palette.surface,
+                    borderColor:
+                      scenarioFilter === 'all' ? palette.primary : palette.border,
+                    borderWidth: 1.5,
                   },
                 ]}
               >
@@ -99,7 +104,7 @@ export default function HistoryScreen() {
                           ? palette.textOnPrimary
                           : palette.textSecondary,
                       fontFamily:
-                        scenarioFilter === 'all' ? FONTS.bold : FONTS.medium,
+                        scenarioFilter === 'all' ? FONTS.display : FONTS.medium,
                     },
                   ]}
                 >
@@ -117,6 +122,8 @@ export default function HistoryScreen() {
                       styles.filterChip,
                       {
                         backgroundColor: active ? palette.primary : palette.surface,
+                        borderColor: active ? palette.primary : palette.border,
+                        borderWidth: 1.5,
                       },
                     ]}
                   >
@@ -127,7 +134,7 @@ export default function HistoryScreen() {
                           color: active
                             ? palette.textOnPrimary
                             : palette.textSecondary,
-                          fontFamily: active ? FONTS.bold : FONTS.medium,
+                          fontFamily: active ? FONTS.display : FONTS.medium,
                         },
                       ]}
                     >
@@ -144,7 +151,11 @@ export default function HistoryScreen() {
               style={[
                 styles.emptyCard,
                 cardShadow(palette),
-                { backgroundColor: palette.surface },
+                {
+                  backgroundColor: palette.surface,
+                  borderColor: palette.border,
+                  borderWidth: 1.5,
+                },
               ]}
             >
               <View
@@ -228,7 +239,11 @@ export default function HistoryScreen() {
                             style={[
                               styles.sessionCard,
                               cardShadow(palette),
-                              { backgroundColor: palette.surface },
+                              {
+                                backgroundColor: palette.surface,
+                                borderColor: palette.border,
+                                borderWidth: 1.5,
+                              },
                             ]}
                           >
                             <View
@@ -295,11 +310,9 @@ export default function HistoryScreen() {
                                         { backgroundColor: tone.bg },
                                       ]}
                                     >
-                                      <Ionicons
-                                        name={ev.icon}
-                                        size={14}
-                                        color={tone.tint}
-                                      />
+                                      <Text style={{ fontSize: 13 }}>
+                                        {getItemEmoji(ev)}
+                                      </Text>
                                     </View>
                                     <Text
                                       style={[
@@ -313,6 +326,35 @@ export default function HistoryScreen() {
                                     >
                                       {getLocalizedPastLabel(ev, lang)}
                                     </Text>
+
+                                    {ev.location ? (
+                                      <Pressable
+                                        onPress={() =>
+                                          void openLocationInMaps(ev.location!, lang)
+                                        }
+                                        style={[
+                                          styles.proofPill,
+                                          { backgroundColor: palette.primarySoft },
+                                        ]}
+                                      >
+                                        <Ionicons
+                                          name="location"
+                                          size={12}
+                                          color={palette.primary}
+                                        />
+                                        <Text
+                                          style={[
+                                            styles.proofPillText,
+                                            {
+                                              color: palette.primary,
+                                              fontFamily: FONTS.bold,
+                                            },
+                                          ]}
+                                        >
+                                          {lang === 'en' ? 'Map ↗' : 'Harita ↗'}
+                                        </Text>
+                                      </Pressable>
+                                    ) : null}
 
                                     {ev.photoUri ? (
                                       <Pressable
@@ -350,8 +392,8 @@ export default function HistoryScreen() {
                                       style={[
                                         styles.eventClock,
                                         {
-                                          color: palette.textMuted,
-                                          fontFamily: FONTS.semibold,
+                                          color: palette.success,
+                                          fontFamily: FONTS.mono,
                                         },
                                       ]}
                                     >
@@ -406,25 +448,26 @@ const styles = StyleSheet.create({
     paddingTop: 14,
   },
   title: {
-    fontSize: 28,
+    fontSize: 22,
+    letterSpacing: -0.6,
   },
   subtitle: {
-    fontSize: 13.5,
-    lineHeight: 20,
+    fontSize: 13,
+    lineHeight: 19,
     marginTop: 4,
     marginBottom: 14,
   },
   filtersRow: {
-    gap: 8,
+    gap: 7,
     paddingBottom: 14,
   },
   filterChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: RADII.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
   },
   filterText: {
-    fontSize: 13,
+    fontSize: 12.5,
   },
   emptyCard: {
     borderRadius: RADII.xl,
@@ -434,28 +477,28 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   emptyIcon: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
+    width: 60,
+    height: 60,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 4,
   },
   emptyTitle: {
-    fontSize: 18,
+    fontSize: 17,
     textAlign: 'center',
   },
   emptyBody: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 13.5,
+    lineHeight: 19,
     textAlign: 'center',
   },
   quote: {
-    fontSize: 14,
+    fontSize: 13,
     marginTop: 6,
   },
   groupsWrap: {
-    gap: 20,
+    gap: 18,
   },
   daySection: {
     gap: 10,
@@ -467,15 +510,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   dayTitle: {
-    fontSize: 16.5,
+    fontSize: 15,
+    letterSpacing: -0.3,
   },
   countBadge: {
-    paddingHorizontal: 10,
+    paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: RADII.pill,
+    borderRadius: 7,
   },
   countBadgeText: {
-    fontSize: 12,
+    fontSize: 11,
+    fontFamily: FONTS.monoBold,
   },
   sessionsStack: {
     gap: 12,

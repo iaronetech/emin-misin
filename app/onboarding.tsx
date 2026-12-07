@@ -11,12 +11,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BrandLogo } from '../src/components/BrandLogo';
-import { getLocalizedItemSubtitle, getLocalizedItemTitle } from '../src/domain/logic';
+import { getLocalizedItemTitle } from '../src/domain/logic';
+import { getItemEmoji, getWittyItemSubtitle } from '../src/domain/wittyCopy';
 import { useApp } from '../src/store/AppContext';
-import { cardShadow, RADII, SERIF_FONT } from '../src/theme/tokens';
+import { cardShadow, FONTS, RADII } from '../src/theme/tokens';
 
 export default function OnboardingScreen() {
-  const { palette, t, state, setLanguage, completeOnboarding } = useApp();
+  const { palette, t, state, humorSeed, setLanguage, completeOnboarding } = useApp();
   const router = useRouter();
   const [step, setStep] = useState<0 | 1 | 2>(0);
   const [userName, setUserName] = useState(state.preferences.userName);
@@ -47,10 +48,12 @@ export default function OnboardingScreen() {
     router.replace('/(tabs)');
   };
 
+  const lang = state.preferences.language;
+
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]}>
       <View style={styles.container}>
-        {/* Top bar: language switch + skip */}
+        {/* Top bar: Swiss segmented language toggle + skip */}
         <View style={styles.topBar}>
           <View
             style={[
@@ -58,12 +61,12 @@ export default function OnboardingScreen() {
               { backgroundColor: palette.surface, borderColor: palette.border },
             ]}
           >
-            {(['tr', 'en'] as const).map((lang) => {
-              const active = state.preferences.language === lang;
+            {(['tr', 'en'] as const).map((code) => {
+              const active = lang === code;
               return (
                 <Pressable
-                  key={lang}
-                  onPress={() => setLanguage(lang)}
+                  key={code}
+                  onPress={() => setLanguage(code)}
                   style={[
                     styles.langPill,
                     active && { backgroundColor: palette.primary },
@@ -75,31 +78,30 @@ export default function OnboardingScreen() {
                       { color: active ? palette.textOnPrimary : palette.textSecondary },
                     ]}
                   >
-                    {lang.toUpperCase()}
+                    {code.toUpperCase()}
                   </Text>
                 </Pressable>
               );
             })}
           </View>
 
-          <Pressable onPress={handleFinish} hitSlop={8}>
+          <Pressable onPress={handleFinish} hitSlop={8} style={styles.skipBtn}>
             <Text style={[styles.skipText, { color: palette.textSecondary }]}>
               {t.onboarding.skip}
             </Text>
           </Pressable>
         </View>
 
-        {/* Step dots */}
-        <View style={styles.dotsRow}>
+        {/* Segmented Swiss step progress bar */}
+        <View style={styles.stepBarRow}>
           {[0, 1, 2].map((i) => (
             <View
               key={i}
               style={[
-                styles.dot,
+                styles.stepSeg,
                 {
-                  width: step === i ? 28 : 8,
                   backgroundColor:
-                    step === i ? palette.primary : palette.borderStrong,
+                    i <= step ? palette.primary : palette.borderStrong,
                 },
               ]}
             />
@@ -112,23 +114,37 @@ export default function OnboardingScreen() {
         >
           {step === 0 ? (
             <View style={styles.stepWrap}>
-              <View style={[styles.heroCircle, { backgroundColor: palette.primarySoft }]}>
-                <BrandLogo size={88} />
-              </View>
-
-              <Text
+              {/* Modular Bento Brand Tile */}
+              <View
                 style={[
-                  styles.brandWordmark,
-                  { color: palette.primary, fontFamily: SERIF_FONT },
+                  styles.brandBento,
+                  cardShadow(palette),
+                  {
+                    backgroundColor: palette.surface,
+                    borderColor: palette.border,
+                  },
                 ]}
               >
-                {t.appName.toLocaleUpperCase(
-                  state.preferences.language === 'tr' ? 'tr-TR' : 'en-US'
-                )}
-              </Text>
-              <Text style={[styles.tagline, { color: palette.textMuted }]}>
-                {t.appTagline}
-              </Text>
+                <BrandLogo size={54} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.brandWordmark, { color: palette.text }]}>
+                    {t.appName.toLocaleUpperCase(lang === 'tr' ? 'tr-TR' : 'en-US')}
+                  </Text>
+                  <Text style={[styles.tagline, { color: palette.textMuted }]}>
+                    {t.appTagline}
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.versionBadge,
+                    { backgroundColor: palette.primarySoft },
+                  ]}
+                >
+                  <Text style={[styles.versionText, { color: palette.primary }]}>
+                    01/03
+                  </Text>
+                </View>
+              </View>
 
               <Text style={[styles.heading, { color: palette.text }]}>
                 {t.onboarding.step1Title}
@@ -137,40 +153,56 @@ export default function OnboardingScreen() {
                 {t.onboarding.step1Body}
               </Text>
 
-              {/* Preview highlights inspired by the reel */}
+              {/* Precision Bento Preview Table */}
               <View
                 style={[
                   styles.previewCard,
                   cardShadow(palette),
-                  { backgroundColor: palette.surface, borderColor: palette.border },
+                  {
+                    backgroundColor: palette.surface,
+                    borderColor: palette.border,
+                  },
                 ]}
               >
                 {[
                   {
-                    icon: 'lock-closed-outline' as const,
-                    label: state.preferences.language === 'en' ? 'Door locked' : 'Kapı kilitlendi',
+                    label: lang === 'en' ? 'Door locked 🔐' : 'Kapı kilitlendi 🔐',
                     time: '08:42',
                   },
                   {
-                    icon: 'flame-outline' as const,
-                    label: state.preferences.language === 'en' ? 'Stove checked' : 'Ocak kontrol edildi',
+                    label: lang === 'en' ? 'Stove checked 🔥' : 'Ocak kontrol edildi 🔥',
                     time: '08:43',
                   },
                   {
-                    icon: 'key-outline' as const,
-                    label: state.preferences.language === 'en' ? 'Keys taken' : 'Anahtarlar alındı',
+                    label: lang === 'en' ? 'Keys taken 🔑' : 'Anahtarlar alındı 🔑',
                     time: '08:43',
                   },
-                ].map((row) => (
-                  <View key={row.label} style={styles.previewRow}>
-                    <View style={[styles.previewCheck, { backgroundColor: palette.successSoft }]}>
-                      <Ionicons name="checkmark" size={14} color={palette.success} />
+                ].map((row, idx) => (
+                  <View
+                    key={row.label}
+                    style={[
+                      styles.previewRow,
+                      {
+                        backgroundColor: palette.successSoft,
+                        borderBottomWidth: idx < 2 ? 1 : 0,
+                        borderBottomColor: palette.border,
+                      },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.previewCheck,
+                        { backgroundColor: palette.success },
+                      ]}
+                    >
+                      <Ionicons name="checkmark" size={14} color="#FFFFFF" />
                     </View>
-                    <Ionicons name={row.icon} size={16} color={palette.primary} />
                     <Text style={[styles.previewLabel, { color: palette.text }]}>
                       {row.label}
                     </Text>
-                    <Text style={[styles.previewTime, { color: palette.textMuted }]}>
+                    <Text
+                      style={[styles.previewTime, { color: palette.success }]}
+                    >
                       {row.time}
                     </Text>
                   </View>
@@ -181,12 +213,23 @@ export default function OnboardingScreen() {
 
           {step === 1 ? (
             <View style={styles.stepWrap}>
-              <View style={[styles.heroCircle, { backgroundColor: palette.accentSoft }]}>
+              <View
+                style={[
+                  styles.stepHeroBadge,
+                  {
+                    backgroundColor: palette.primarySoft,
+                    borderColor: palette.primarySoftStrong,
+                  },
+                ]}
+              >
                 <Ionicons
                   name="shield-checkmark-outline"
-                  size={54}
+                  size={28}
                   color={palette.primary}
                 />
+                <Text style={[styles.stepHeroCode, { color: palette.primary }]}>
+                  02/03 · LOCAL-FIRST
+                </Text>
               </View>
 
               <Text style={[styles.heading, { color: palette.text }]}>
@@ -200,11 +243,16 @@ export default function OnboardingScreen() {
                 style={[
                   styles.inputCard,
                   cardShadow(palette),
-                  { backgroundColor: palette.surface, borderColor: palette.border },
+                  {
+                    backgroundColor: palette.surface,
+                    borderColor: palette.border,
+                  },
                 ]}
               >
-                <Text style={[styles.inputLabel, { color: palette.textSecondary }]}>
-                  {t.onboarding.step2NameLabel}
+                <Text style={[styles.inputLabel, { color: palette.textMuted }]}>
+                  {t.onboarding.step2NameLabel.toLocaleUpperCase(
+                    lang === 'tr' ? 'tr-TR' : 'en-US'
+                  )}
                 </Text>
                 <TextInput
                   value={userName}
@@ -215,7 +263,7 @@ export default function OnboardingScreen() {
                     styles.input,
                     {
                       backgroundColor: palette.backgroundSoft,
-                      borderColor: palette.border,
+                      borderColor: palette.borderStrong,
                       color: palette.text,
                     },
                   ]}
@@ -225,11 +273,14 @@ export default function OnboardingScreen() {
               <View
                 style={[
                   styles.privacyPill,
-                  { backgroundColor: palette.primarySoft, borderColor: palette.border },
+                  {
+                    backgroundColor: palette.surface,
+                    borderColor: palette.border,
+                  },
                 ]}
               >
                 <Ionicons name="lock-closed" size={15} color={palette.primary} />
-                <Text style={[styles.privacyText, { color: palette.primary }]}>
+                <Text style={[styles.privacyText, { color: palette.textSecondary }]}>
                   {t.onboarding.privacyNote}
                 </Text>
               </View>
@@ -237,21 +288,25 @@ export default function OnboardingScreen() {
           ) : null}
 
           {step === 2 ? (
-            <View style={[styles.stepWrap, { alignItems: 'stretch' }]}>
-              <Text style={[styles.heading, { color: palette.text, textAlign: 'left' }]}>
+            <View style={styles.stepWrap}>
+              <Text style={[styles.heading, { color: palette.text }]}>
                 {t.onboarding.step3Title}
               </Text>
-              <Text
-                style={[
-                  styles.body,
-                  { color: palette.textSecondary, textAlign: 'left', marginBottom: 18 },
-                ]}
-              >
+              <Text style={[styles.body, { color: palette.textSecondary }]}>
                 {t.onboarding.step3Body}
               </Text>
 
-              <View style={{ gap: 10 }}>
-                {dailyScenario.items.map((item) => {
+              <View
+                style={[
+                  styles.previewCard,
+                  cardShadow(palette),
+                  {
+                    backgroundColor: palette.surface,
+                    borderColor: palette.border,
+                  },
+                ]}
+              >
+                {dailyScenario.items.map((item, idx) => {
                   const selected = selectedIds.includes(item.id);
                   return (
                     <Pressable
@@ -261,56 +316,41 @@ export default function OnboardingScreen() {
                         styles.pickRow,
                         {
                           backgroundColor: selected
-                            ? palette.surface
-                            : palette.backgroundSoft,
-                          borderColor: selected ? palette.primary : palette.border,
+                            ? palette.successSoft
+                            : palette.surface,
+                          borderBottomWidth:
+                            idx < dailyScenario.items.length - 1 ? 1 : 0,
+                          borderBottomColor: palette.border,
                         },
                       ]}
                     >
                       <View
                         style={[
-                          styles.pickIcon,
-                          {
-                            backgroundColor: selected
-                              ? palette.primarySoft
-                              : palette.surfaceMuted,
-                          },
-                        ]}
-                      >
-                        <Ionicons
-                          name={item.icon}
-                          size={20}
-                          color={selected ? palette.primary : palette.textMuted}
-                        />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.pickTitle, { color: palette.text }]}>
-                          {getLocalizedItemTitle(item, state.preferences.language)}
-                        </Text>
-                        <Text style={[styles.pickSub, { color: palette.textMuted }]}>
-                          {getLocalizedItemSubtitle(item, state.preferences.language)}
-                        </Text>
-                      </View>
-                      <View
-                        style={[
                           styles.checkbox,
                           {
                             backgroundColor: selected
-                              ? palette.primary
+                              ? palette.success
                               : 'transparent',
                             borderColor: selected
-                              ? palette.primary
+                              ? palette.success
                               : palette.borderStrong,
                           },
                         ]}
                       >
                         {selected ? (
-                          <Ionicons
-                            name="checkmark"
-                            size={15}
-                            color={palette.textOnPrimary}
-                          />
+                          <Ionicons name="checkmark" size={14} color="#FFFFFF" />
                         ) : null}
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.pickTitle, { color: palette.text }]}>
+                          {getLocalizedItemTitle(item, lang)} {getItemEmoji(item)}
+                        </Text>
+                        <Text
+                          style={[styles.pickSub, { color: palette.textMuted }]}
+                          numberOfLines={2}
+                        >
+                          {getWittyItemSubtitle(item, lang, humorSeed, 0)}
+                        </Text>
                       </View>
                     </Pressable>
                   );
@@ -326,41 +366,58 @@ export default function OnboardingScreen() {
             <Pressable
               onPress={() => setStep((s) => (s > 0 ? ((s - 1) as 0 | 1 | 2) : 0))}
               style={[
-                styles.secondaryBtn,
-                { backgroundColor: palette.surface, borderColor: palette.border },
+                styles.backBtn,
+                {
+                  backgroundColor: palette.surface,
+                  borderColor: palette.borderStrong,
+                },
               ]}
             >
-              <Ionicons name="arrow-back" size={18} color={palette.text} />
-              <Text style={[styles.secondaryBtnText, { color: palette.text }]}>
-                {t.onboarding.back}
-              </Text>
+              <Ionicons
+                name="arrow-back"
+                size={18}
+                color={palette.textSecondary}
+              />
             </Pressable>
           ) : null}
 
           <Pressable
             onPress={() => {
-              if (step < 2) {
-                setStep((s) => (s + 1) as 0 | 1 | 2);
-              } else {
-                handleFinish();
-              }
+              if (step < 2) setStep((s) => (s + 1) as 0 | 1 | 2);
+              else handleFinish();
             }}
             style={({ pressed }) => [
-              styles.primaryBtn,
+              styles.nextBtn,
+              cardShadow(palette),
               {
-                backgroundColor: palette.primary,
+                backgroundColor:
+                  step === 2
+                    ? palette.primary
+                    : palette.mode === 'dark'
+                      ? palette.primary
+                      : '#0F172A',
                 opacity: pressed ? 0.92 : 1,
               },
             ]}
           >
-            <Text style={[styles.primaryBtnText, { color: palette.textOnPrimary }]}>
-              {step < 2 ? t.onboarding.next : t.onboarding.startUsing}
+            <Text style={styles.nextBtnText}>
+              {step === 2 ? t.onboarding.startUsing : t.onboarding.next}
             </Text>
-            <Ionicons
-              name="arrow-forward"
-              size={18}
-              color={palette.textOnPrimary}
-            />
+            <View
+              style={[
+                styles.nextBtnPill,
+                {
+                  backgroundColor:
+                    step === 2
+                      ? 'rgba(255,255,255,0.2)'
+                      : palette.mode === 'dark'
+                        ? 'rgba(255,255,255,0.2)'
+                        : palette.primary,
+                },
+              ]}
+            >
+              <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
+            </View>
           </Pressable>
         </View>
       </View>
@@ -374,210 +431,231 @@ const styles = StyleSheet.create({
   },
   container: {
     flex: 1,
-    width: '100%',
-    maxWidth: 500,
-    alignSelf: 'center',
-    paddingHorizontal: 22,
-    paddingBottom: 18,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    paddingBottom: 16,
   },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 10,
+    marginBottom: 14,
   },
   langSwitch: {
     flexDirection: 'row',
-    borderRadius: RADII.pill,
-    borderWidth: 1,
+    borderRadius: 10,
+    borderWidth: 1.5,
     padding: 3,
-    gap: 2,
+    gap: 3,
   },
   langPill: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 11,
     paddingVertical: 5,
-    borderRadius: RADII.pill,
+    borderRadius: 7,
   },
   langText: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: FONTS.monoBold,
+    fontSize: 11,
+  },
+  skipBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 6,
   },
   skipText: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: FONTS.displaySemi,
+    fontSize: 13.5,
   },
-  dotsRow: {
+  stepBarRow: {
     flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
     gap: 6,
-    marginVertical: 12,
+    marginBottom: 18,
   },
-  dot: {
-    height: 8,
-    borderRadius: 4,
+  stepSeg: {
+    flex: 1,
+    height: 4,
+    borderRadius: 2,
   },
   scrollContent: {
     flexGrow: 1,
-    justifyContent: 'center',
-    paddingVertical: 12,
+    paddingBottom: 12,
   },
   stepWrap: {
-    alignItems: 'center',
+    gap: 14,
   },
-  heroCircle: {
-    width: 132,
-    height: 132,
-    borderRadius: 66,
+  brandBento: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 18,
+    gap: 12,
+    padding: 14,
+    borderRadius: RADII.xl,
+    borderWidth: 1.5,
   },
   brandWordmark: {
-    fontSize: 22,
-    fontWeight: '700',
-    fontStyle: 'italic',
-    letterSpacing: 2.2,
-    marginBottom: 4,
+    fontFamily: FONTS.display,
+    fontSize: 20,
+    letterSpacing: -0.6,
   },
   tagline: {
-    fontSize: 13.5,
-    marginBottom: 22,
+    fontFamily: FONTS.medium,
+    fontSize: 12,
+    marginTop: 2,
+  },
+  versionBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  versionText: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 10,
+  },
+  stepHeroBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: RADII.md,
+    borderWidth: 1.5,
+  },
+  stepHeroCode: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 11,
+    letterSpacing: 0.6,
   },
   heading: {
+    fontFamily: FONTS.display,
     fontSize: 24,
-    fontWeight: '700',
-    lineHeight: 32,
-    textAlign: 'center',
-    marginBottom: 10,
+    lineHeight: 30,
+    letterSpacing: -0.7,
   },
   body: {
-    fontSize: 15,
-    lineHeight: 22,
-    textAlign: 'center',
-    marginBottom: 24,
+    fontFamily: FONTS.regular,
+    fontSize: 13.5,
+    lineHeight: 20,
   },
   previewCard: {
-    width: '100%',
-    borderRadius: RADII.lg,
-    borderWidth: 1,
-    padding: 14,
-    gap: 10,
+    borderRadius: RADII.xl,
+    borderWidth: 1.5,
+    overflow: 'hidden',
+    marginTop: 4,
   },
   previewRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    gap: 11,
   },
   previewCheck: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: 22,
+    height: 22,
+    borderRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
   },
   previewLabel: {
     flex: 1,
-    fontSize: 14.5,
-    fontWeight: '600',
+    fontFamily: FONTS.displaySemi,
+    fontSize: 14,
   },
   previewTime: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: FONTS.mono,
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
   },
   inputCard: {
-    width: '100%',
-    borderRadius: RADII.lg,
-    borderWidth: 1,
+    borderRadius: RADII.xl,
+    borderWidth: 1.5,
     padding: 16,
-    gap: 8,
-    marginBottom: 16,
+    gap: 10,
   },
   inputLabel: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: FONTS.monoBold,
+    fontSize: 10,
+    letterSpacing: 0.7,
   },
   input: {
     height: 46,
     borderRadius: RADII.md,
-    borderWidth: 1,
+    borderWidth: 1.5,
     paddingHorizontal: 14,
-    fontSize: 15,
+    fontFamily: FONTS.medium,
+    fontSize: 14.5,
   },
   privacyPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
+    gap: 10,
+    padding: 13,
+    borderRadius: RADII.lg,
+    borderWidth: 1.5,
   },
   privacyText: {
-    fontSize: 13,
-    fontWeight: '600',
+    flex: 1,
+    fontFamily: FONTS.regular,
+    fontSize: 12,
+    lineHeight: 17,
   },
   pickRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 12,
-    borderRadius: RADII.md,
-    borderWidth: 1.3,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
     gap: 12,
   },
-  pickIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+  checkbox: {
+    width: 23,
+    height: 23,
+    borderRadius: 6,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
   pickTitle: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontFamily: FONTS.displaySemi,
+    fontSize: 14,
   },
   pickSub: {
-    fontSize: 12.5,
-    marginTop: 2,
+    fontFamily: FONTS.regular,
+    fontSize: 12,
+    marginTop: 1,
   },
-  checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: 8,
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingTop: 10,
+  },
+  backBtn: {
+    width: 50,
+    height: 50,
+    borderRadius: 14,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  footer: {
-    flexDirection: 'row',
-    gap: 10,
-    paddingTop: 12,
-  },
-  secondaryBtn: {
-    height: 52,
-    paddingHorizontal: 18,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  secondaryBtnText: {
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  primaryBtn: {
+  nextBtn: {
     flex: 1,
-    height: 52,
-    borderRadius: RADII.pill,
+    height: 50,
+    borderRadius: 14,
+    paddingLeft: 18,
+    paddingRight: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
+    justifyContent: 'space-between',
   },
-  primaryBtnText: {
-    fontSize: 16,
-    fontWeight: '700',
+  nextBtnText: {
+    color: '#FFFFFF',
+    fontFamily: FONTS.display,
+    fontSize: 15,
+  },
+  nextBtnPill: {
+    width: 34,
+    height: 34,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

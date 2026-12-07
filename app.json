@@ -8,7 +8,7 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "splash": {
-      "backgroundColor": "#F6F8F6"
+      "backgroundColor": "#F2F5F9"
     },
     "ios": {
       "supportsTablet": true,
@@ -23,7 +23,7 @@
     "android": {
       "package": "com.eminmisin.app",
       "adaptiveIcon": {
-        "backgroundColor": "#0F524C",
+        "backgroundColor": "#1D4ED8",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -68,7 +68,13 @@
             "./assets/sounds/cat_meow.wav",
             "./assets/sounds/keys_jingle.wav",
             "./assets/sounds/door_knock.wav",
-            "./assets/sounds/rain_drop.wav"
+            "./assets/sounds/rain_drop.wav",
+            "./assets/sounds/stove_fire.wav",
+            "./assets/sounds/cold_wind.wav",
+            "./assets/sounds/car_beep.wav",
+            "./assets/sounds/pill_shake.wav",
+            "./assets/sounds/power_switch.wav",
+            "./assets/sounds/timer_ding.wav"
           ]
         }
       ],

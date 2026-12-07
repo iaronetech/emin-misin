@@ -2,12 +2,11 @@ import type {
   CheckSession,
   Language,
   WeatherForecastSnapshot,
-  WeatherSuggestionKind,
 } from '../types/models';
 import { formatLocalDateKey } from './logic.ts';
 import { deriveWeatherSuggestions } from './weatherLogic.ts';
 
-export type TrollContextKind = WeatherSuggestionKind | 'inactive';
+export type TrollContextKind = 'rain' | 'cold-evening' | 'wind' | 'sun' | 'inactive';
 
 export interface TrollNotificationMessage {
   context: TrollContextKind;
@@ -22,16 +21,16 @@ const TR_POOL: Record<TrollContextKind, Array<{ title: string; body: string }>> 
       body: 'Yavrum bugün uygulamaya girmedin, yağmurda şemsiyesiz çıkmışsın — üşüteceksin! Sonra "anne ıhlamur yap" deme.',
     },
     {
-      title: 'Eski bir atasözü der ki… ☔',
-      body: 'Sakla şemsiyeyi, gelir yağmurlu günü. Bugün kontrol yapmadın, sırılsıklam dönüyorsun gibi hissediyorum.',
+      title: 'Islak güvercin uyarısı ☔',
+      body: 'Dışarıda yağmur var, sen bugün tek tik bile atmamışsın. Şemsiyesiz çıktıysan saç fönün 3 dakika dayanır, bizden söylemesi.',
     },
     {
-      title: 'Atalarımız boşuna dememiş 🌧️',
-      body: 'Yağmurda şemsiyesini evde unutanın saç fönü 3 dakika dayanır. Çıkmadan Emin misin?’e bir uğrasaydın keşke!',
+      title: 'Hava durumu alarmı 🌧️',
+      body: 'Bugün kontrol yapmadan fırladın, gökyüzü de tam bunu bekliyordu. Bari çorapların ıslanınca eve gidip hemen değiştir!',
     },
     {
-      title: 'Anne radarı devrede 👀🌧️',
-      body: 'Yağmur yağıyor, sen bugün tek tik bile atmamışsın. Bari çorapların ıslanınca eve gidip hemen değiştir!',
+      title: 'Emin misin? Yağmur geliyor 👀',
+      body: '“Bana bir şey olmaz” deyip şemsiyeyi bırakanlar kulübüne bugün de üye mi oldun?',
     },
   ],
   'cold-evening': [
@@ -40,50 +39,62 @@ const TR_POOL: Record<TrollContextKind, Array<{ title: string; body: string }>> 
       body: 'Yavrum akşam hava buz gibi olacak, incecik çıkmışsın — üşüteceksin! Atlet giydin mi bari?',
     },
     {
-      title: 'Modern Türk atasözü 🥶',
-      body: 'Gündüz güneşine aldanıp ceketsiz çıkan, akşam otobüs durağına sarılarak ısınır. Bugün kontrol etmedin!',
+      title: 'Durakta titreme uyarısı 🥶',
+      body: 'Gündüz güneşine güvenip incecik çıktıysan akşam saat 19:00’da ceket aramaya başlarsın. Bugün kontrol yapmadın!',
     },
     {
-      title: 'Bir anne sözü der ki… 🧣',
-      body: 'Sırtın açık kalmış, böbreklerini üşüteceksin! Bugün Emin misin?’e uğramamışsın, bari ceketini aldıysan ses ver.',
+      title: '“Üşümem ben” dedin, değil mi? 🧣',
+      body: 'Akşam hava sertleşiyor, bugün Emin misin?’e uğramadın. Yanında hırka varsa tebrikler, yoksa bol şans şampiyon!',
+    },
+    {
+      title: 'Akşam ayazı geliyor ❄️',
+      body: 'Sabah hava iyiydi diye incecik çıktıysan eve dönüş yolu biraz uzun gelebilir. Yarın çıkmadan bir tıkla!',
     },
   ],
   wind: [
     {
-      title: 'Bir anne sözü der ki… 💨',
-      body: 'Dışarıda fırtına var! Pencereyi açık bıraktıysan eve dönünce perdeler salonda halay çekiyordur.',
+      title: 'Perdeler halayda olabilir 💨',
+      body: 'Dışarıda fırtına var! Pencereyi açık bıraktıysan eve dönünce salon rüzgâr tüneline dönmüş olabilir.',
     },
     {
-      title: 'Troll atasözü 🌪️',
-      body: 'Rüzgar eken fırtına biçer; balkon kapısını kontrol etmeden çıkan, eve dönünce salonu süpürür.',
+      title: 'Balkon uçuşa geçmesin 🌪️',
+      body: 'Rüzgâr bugün saç modelini yeniden tasarlayacak kadar sert. Balkon kapısı tam kapalı mıydı, emin misin?',
+    },
+    {
+      title: 'Rüzgâr kontrolü 👀💨',
+      body: 'Bugün tek tik bile atmadan çıktın, dışarıda ortalık uçuyor. Umarım pencereler kilitlidir!',
     },
   ],
   sun: [
     {
-      title: 'Bir anne sözü der ki… ☀️',
-      body: 'Güneş tepende yavrum! Su içmeden, güneş gözlüksüz çıkmışsın — akşama başın ağrıyacak.',
+      title: 'Kısık gözlü fotoğraf alarmı 🕶️',
+      body: 'Güneş tepende parlıyor, sen bugün kontrol yapmadın! Gözlüksüz çıktıysan bugünkü bütün fotoğraflarda gözlerin kısık çıkacak.',
     },
     {
-      title: 'Eski bir atasözü (güncel) 🕶️',
-      body: 'Güneş girmeyen eve doktor girer; gözlüksüz dışarı çıkana kısık gözlü fotoğraf kalır. Bugün uğramadın!',
+      title: 'Güneş mesai yapıyor ☀️',
+      body: 'Bugün hava epey sıcak! Su içmeden ve gözlüksüz çıktıysan akşama baş ağrısı garanti.',
+    },
+    {
+      title: 'Gölge kovalama modu ☀️',
+      body: 'Emin misin?’e uğramadan sokağa fırladın — bari suyunu yanına aldıysan ses ver!',
     },
   ],
   inactive: [
     {
-      title: 'Bir anne sözü der ki… 🚪',
-      body: 'Bugün hiç uğramadın yavrum! Kapıyı kilitledin mi, ocağın altı kısık kalmasın sakın?',
+      title: 'Asansörden geri dönme diye… 🚪',
+      body: 'Bugün hiç uğramadın! Kapıyı kilitledin mi, ocağın altı kapalı mı — yoksa iki durak sonra beyin sorgulamaya mı başlayacak?',
     },
     {
-      title: 'Atasözü der ki… 🔑',
-      body: 'Kapıyı kilitleyip kilitlemediğini hatırlamayan, 2 durak sonra nefes nefese geri yürür. Bugün kontrol yapmadın!',
+      title: 'Çilingirle tanışmayalım 🔑',
+      body: 'Bugün tek tik bile yok! Anahtar cebinde, ocak kapalı, kapı kilitli — hepsi tamam mı gerçekten?',
     },
     {
-      title: 'Troll atasözü 🚰',
-      body: 'Damlaya damlaya göl olur; kontrol etmeden çıktığın evden ay sonu fatura şelale olur.',
+      title: 'İtfaiyeyi belgeselde görelim 🔥',
+      body: 'Bugün kontrol listesine bakmadan çıktın gibi görünüyor. Şüphe gelmeden son bir göz at!',
     },
     {
-      title: 'Anne kıyaslaması geldi 👀',
-      body: 'Elalem her gün kapısını ocağını kontrol ediyor, sen bugün uygulamayı bile açmamışsın.',
+      title: 'Beynin 10 dakika sonra soracak 👀',
+      body: '“Kapıyı kilitlemiş miydim ya?” krizi gelmeden önce bir tik at, kafan bütün gün rahat olsun.',
     },
   ],
 };
@@ -95,12 +106,12 @@ const EN_POOL: Record<TrollContextKind, Array<{ title: string; body: string }>> 
       body: "You didn't check in today and it's pouring! You're gonna catch a cold without an umbrella — don't say I didn't warn you.",
     },
     {
-      title: 'Ancient rainy-day proverb ☔',
-      body: 'He who skips the checklist on a rainy morning returns home looking like a wet pigeon.',
+      title: 'Wet pigeon alert ☔',
+      body: 'Zero checks logged today and it is pouring outside. Your hairstyle lasts roughly 3 minutes in this rain!',
     },
     {
-      title: 'Mom radar activated 👀🌧️',
-      body: 'Zero checks logged today and rain is outside. Please tell me you at least grabbed a jacket!',
+      title: 'Famous last words 🌧️',
+      body: '“It probably will not rain” — said everyone who skipped the checklist today. Hope your socks survive!',
     },
   ],
   'cold-evening': [
@@ -109,38 +120,46 @@ const EN_POOL: Record<TrollContextKind, Array<{ title: string; body: string }>> 
       body: "It's dropping cold tonight and you left without checking in — you're going to freeze out there!",
     },
     {
-      title: 'Modern proverb 🥶',
-      body: 'Trust the noon sun without a jacket, and you shall shiver at the bus stop by 7 PM.',
+      title: 'Bus-stop shiver warning 🥶',
+      body: 'Trusted the noon sun without a jacket? Future-you will be negotiating for sleeves by 7 PM.',
+    },
+    {
+      title: '“I never get cold” club 🧣',
+      body: 'No check-in today and tonight is getting chilly. Tell me you at least threw a hoodie in your bag!',
     },
   ],
   wind: [
     {
-      title: 'As every mom says… 💨',
-      body: 'It is super windy today! If you left a window cracked open, your curtains are throwing a party right now.',
+      title: 'Curtain rave warning 💨',
+      body: 'Super gusty today! If you left a window cracked open, your curtains are throwing a full-blown party right now.',
     },
     {
-      title: 'Windy proverb 🌪️',
-      body: 'Sow the wind, reap the whirlwind — skip the window check, sweep the living room.',
+      title: 'Wind-tunnel check 🌪️',
+      body: 'Skipped the checklist on a windy day — please tell me the balcony door is latched tight!',
     },
   ],
   sun: [
     {
-      title: 'As every mom says… ☀️',
-      body: "It's blazing hot and you didn't check in today! Drink water and grab your sunglasses before you get a headache.",
+      title: 'Squint-photo alert 🕶️',
+      body: "It's blazing out and you skipped check-in! No sunglasses means squinting through every single photo today.",
+    },
+    {
+      title: 'Hydration check ☀️',
+      body: 'The sun is working overtime today — grab water before the afternoon headache moves in.',
     },
   ],
   inactive: [
     {
-      title: 'As every mom says… 🚪',
-      body: "You didn't stop by today! Did you at least lock the door and turn off the stove, sweetheart?",
+      title: 'No elevator U-turns today 🚪',
+      body: "Zero checks logged today! Door locked, stove off, keys jingling — or is your brain about to panic in 10 minutes?",
     },
     {
-      title: 'Ancient departure proverb 🔑',
-      body: 'He who forgets to log the door lock shall walk back two blocks in quiet shame.',
+      title: 'Keep the locksmith bored 🔑',
+      body: 'You bolted out without checking a single box. Quick glance now beats walking back two blocks later!',
     },
     {
-      title: 'Gentle mom guilt 👀',
-      body: "Everyone else checked their locks today and you didn't even open the app once.",
+      title: 'Your brain will ask later 👀',
+      body: 'Tap the list before the random “wait, did I turn off the stove?” spiral kicks in.',
     },
   ],
 };
@@ -165,7 +184,14 @@ export function resolveTrollWeatherContext(
   if (!forecast) return 'inactive';
   const suggestions = deriveWeatherSuggestions(forecast, []);
   if (suggestions.length === 0) return 'inactive';
-  return suggestions[0].weatherKind ?? 'inactive';
+  const kind = suggestions[0].weatherKind;
+  if (kind === 'rain' || kind === 'storm') return 'rain';
+  if (kind === 'cold-evening' || kind === 'freeze' || kind === 'temp-swing') {
+    return 'cold-evening';
+  }
+  if (kind === 'wind' || kind === 'pollen') return 'wind';
+  if (kind === 'sun') return 'sun';
+  return 'inactive';
 }
 
 /**

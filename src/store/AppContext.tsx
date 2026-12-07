@@ -20,19 +20,30 @@ import {
 } from '../domain/logic';
 import { createInitialState, formatLocalDateKey } from '../domain/defaults';
 import {
+  formatReminderBadge,
+  pickMedicationReminderCopy,
+} from '../domain/itemReminderLogic';
+import {
   buildSimulatedWeatherForecast,
   deriveWeatherSuggestions,
   isForecastForDay,
   isWeatherCacheFresh,
 } from '../domain/weatherLogic';
+import { deriveSmartContextAlerts } from '../domain/smartContextLogic';
 import { buildWidgetSnapshot } from '../domain/widgetLogic';
-import { toggleCatalogItemInScenario } from '../domain/optionalCatalog';
+import {
+  applyItemCriticalToScenarios,
+  toggleCatalogItemInScenario,
+} from '../domain/optionalCatalog';
 import {
   pickTrollNotification,
   resolveTrollWeatherContext,
   type TrollContextKind,
 } from '../domain/trollNotifications';
-import { resolveSmartSoundForItem } from '../domain/soundCatalog';
+import {
+  resolveSmartSoundForItem,
+  resolveSmartSoundForWeatherContext,
+} from '../domain/soundCatalog';
 import { playNotificationSound } from '../services/soundPlayer';
 import { TRANSLATIONS, type Translations } from '../i18n/translations';
 import {
@@ -58,12 +69,21 @@ import {
   sweepOrphanProofPhotos,
 } from '../services/photoStorage';
 import {
+  captureParkingLocation,
+  formatLocationSummary,
+  isLocationCaptureItem,
+} from '../services/parkingLocation';
+import {
   loadAppState,
   onGeofenceEvent,
   saveAppState,
   takeGeofenceEvents,
 } from '../services/storage';
 import { fetchOpenMeteoForecast, resolveWeatherLocation } from '../services/weather';
+import {
+  subscribeBatteryStatus,
+  type DeviceBatteryStatus,
+} from '../services/battery';
 import { pushWidgetSnapshot } from '../services/widgets';
 import { DARK_PALETTE, LIGHT_PALETTE, type ThemePalette } from '../theme/tokens';
 import type {
@@ -71,15 +91,19 @@ import type {
   CheckEvent,
   ChecklistItem,
   CheckSession,
+  ItemCountdownTimer,
   ItemIconName,
+  ItemReminderConfig,
   Language,
   NotificationSoundId,
   NotificationTone,
   OptionalCatalogItem,
   PeaceStats,
   PhotoRetentionDays,
+  QuickContactConfig,
   RoutineReminder,
   Scenario,
+  SmartAlertKind,
   ThemeMode,
   WeatherSuggestionKind,
   WidgetSnapshotPayload,
@@ -103,6 +127,11 @@ interface AppContextValue {
   inAppBanner: InAppBanner | null;
   dismissBanner: () => void;
 
+  // Rotating witty humor engine
+  humorSeed: number;
+  itemHumorBumps: Record<string, number>;
+  shuffleJokes: () => void;
+
   // Smart Weather
   weatherItems: ChecklistItem[];
   weatherLoading: boolean;
@@ -111,6 +140,15 @@ interface AppContextValue {
   dismissWeatherSuggestion: (itemId: string) => void;
   restoreDismissedWeather: () => void;
   simulateWeatherScenario: (kind: WeatherSuggestionKind) => void;
+
+  // Smart Live Context Alerts (battery, sunset, Sunday night, month-end, stale parking, tomorrow rain)
+  smartAlertItems: ChecklistItem[];
+  batteryStatus: DeviceBatteryStatus;
+  simulatedSmartAlert: SmartAlertKind | null;
+  setSmartAlertsEnabled: (enabled: boolean) => void;
+  dismissSmartAlert: (itemId: string) => void;
+  restoreDismissedSmartAlerts: () => void;
+  simulateSmartAlert: (kind: SmartAlertKind | null) => void;
 
   // Home & Lock Screen Widget
   widgetSnapshot: WidgetSnapshotPayload;
@@ -131,6 +169,7 @@ interface AppContextValue {
   addScenario: (name: string, icon: ItemIconName) => void;
   deleteScenario: (scenarioId: string) => void;
   toggleItemCheck: (itemId: string) => void;
+  captureLocationForItem: (itemId: string) => Promise<void>;
   playDoorLocked: () => void;
   checkAllActiveItems: (itemIds: string[]) => void;
   attachPhotoProof: (itemId: string, sourceUri: string) => Promise<void>;
@@ -141,6 +180,7 @@ interface AppContextValue {
   ) => void;
   updateItem: (scenarioId: string, item: ChecklistItem) => void;
   toggleScenarioItemEnabled: (scenarioId: string, itemId: string, enabled: boolean) => void;
+  toggleItemCritical: (itemId: string, nextCritical: boolean) => void;
   deleteItem: (scenarioId: string, itemId: string) => void;
   moveItem: (scenarioId: string, itemId: string, direction: 'up' | 'down') => void;
 
@@ -154,6 +194,20 @@ interface AppContextValue {
   ) => Promise<boolean>;
   toggleRoutine: (routineId: string) => Promise<boolean>;
   deleteRoutine: (routineId: string) => void;
+
+  // Per-item hourly / daily reminders (e.g. medication)
+  saveItemReminder: (config: ItemReminderConfig) => Promise<boolean>;
+  triggerItemReminderPreview: (config: ItemReminderConfig) => Promise<void>;
+
+  // Appliance / cooking countdown timers & quick check-in message
+  startItemCountdown: (
+    itemId: string,
+    durationMinutes: number,
+    label: string
+  ) => Promise<boolean>;
+  cancelItemCountdown: (itemId: string) => void;
+  saveQuickContact: (contact: QuickContactConfig) => void;
+  markItemChecked: (itemId: string) => void;
 
   // Mom-Proverb & Troll Weather Reminders
   setTrollRemindersEnabled: (enabled: boolean) => Promise<boolean>;
@@ -200,6 +254,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AppPersistedState>(() => createInitialState('tr'));
   const [inAppBanner, setInAppBanner] = useState<InAppBanner | null>(null);
   const [weatherLoading, setWeatherLoading] = useState(false);
+  const [batteryStatus, setBatteryStatus] = useState<DeviceBatteryStatus>({
+    levelPercent: null,
+    isCharging: false,
+  });
+  const [smartClockTick, setSmartClockTick] = useState(() => Date.now());
+  const [simulatedSmartAlert, setSimulatedSmartAlert] =
+    useState<SmartAlertKind | null>(null);
+  const [humorSeed, setHumorSeed] = useState<number>(() =>
+    Math.floor(Math.random() * 1000)
+  );
+  const [itemHumorBumps, setItemHumorBumps] = useState<Record<string, number>>({});
   const canPersistRef = useRef(false);
   const refreshWeatherRef = useRef<(() => Promise<void>) | null>(null);
   const radarEnabledRef = useRef(false);
@@ -383,7 +448,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       state.weather.enabled && !state.weather.snapshot?.isFallbackLocation
         ? state.weather.snapshot
         : null,
-      state.preferences.notificationSound
+      state.preferences.notificationSound,
+      state.itemReminders ?? {},
+      state.itemCountdowns ?? {}
     ).then((nextIso) => {
       if (cancelled) return;
       setState((prev) =>
@@ -404,6 +471,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [
     hydrated,
     state.routines,
+    state.itemReminders,
+    state.itemCountdowns,
     state.preferences.language,
     state.preferences.notificationTone,
     state.preferences.notificationSound,
@@ -415,6 +484,55 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     state.weather.snapshot?.fetchedAt,
     state.weather.snapshot?.simulationKind,
     state.weather.snapshot?.isFallbackLocation,
+  ]);
+
+  // Foreground watcher for active countdown timers (shows instant in-app banner when time expires)
+  useEffect(() => {
+    const activeTimers = Object.values(state.itemCountdowns ?? {});
+    if (!hydrated || activeTimers.length === 0) return;
+
+    const checkExpiry = () => {
+      const now = Date.now();
+      const expired = activeTimers.filter(
+        (t) => new Date(t.endsAt).getTime() <= now
+      );
+      if (expired.length === 0) return;
+
+      const lang = state.preferences.language;
+      const first = expired[0];
+      if (state.preferences.notificationSound !== 'silent') {
+        void playNotificationSound('timer-ding');
+      }
+      triggerSuccessHaptic();
+      setInAppBanner({
+        id: makeId('timer_done'),
+        title:
+          lang === 'en'
+            ? `⏳ Time's up! ${first.label}`
+            : `⏳ Süre doldu! ${first.label}`,
+        body:
+          lang === 'en'
+            ? `Your ${first.durationMinutes}-minute countdown finished — quick check time!`
+            : `${first.durationMinutes} dakikalık geri sayım bitti — bir göz atma zamanı!`,
+        kind: 'remind',
+      });
+
+      setState((prev) => {
+        const nextCountdowns = { ...(prev.itemCountdowns ?? {}) };
+        for (const item of expired) {
+          delete nextCountdowns[item.itemId];
+        }
+        return { ...prev, itemCountdowns: nextCountdowns };
+      });
+    };
+
+    const intervalId = setInterval(checkExpiry, 1500);
+    return () => clearInterval(intervalId);
+  }, [
+    hydrated,
+    state.itemCountdowns,
+    state.preferences.language,
+    state.preferences.notificationSound,
   ]);
 
   const palette = useMemo<ThemePalette>(() => {
@@ -443,6 +561,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [state.sessions]
   );
 
+  // Live device battery listener + 1-minute smart clock tick
+  useEffect(() => {
+    const unsubBattery = subscribeBatteryStatus(setBatteryStatus);
+    const clockTimer = setInterval(() => {
+      setSmartClockTick(Date.now());
+    }, 60_000);
+    return () => {
+      unsubBattery();
+      clearInterval(clockTimer);
+    };
+  }, []);
+
   // Smart weather suggestions for current scenario
   const weatherItems = useMemo<ChecklistItem[]>(() => {
     if (!state.weather.enabled || !state.weather.snapshot) return [];
@@ -453,9 +583,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         : [];
     const derived = deriveWeatherSuggestions(state.weather.snapshot, dismissed);
 
-    // For "before-bed", only wind/window safety card is relevant indoors
+    // For "before-bed", only indoor/home safety weather cards are relevant
     if (activeScenario.id === 'before-bed') {
-      return derived.filter((item) => item.weatherKind === 'wind');
+      return derived.filter(
+        (item) =>
+          item.weatherKind === 'wind' ||
+          item.weatherKind === 'storm' ||
+          item.weatherKind === 'freeze'
+      );
     }
     return derived;
   }, [
@@ -466,6 +601,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     activeScenario.id,
   ]);
 
+  // Smart live-context alerts (battery, sunset, Sunday evening, month-end bills, late night, stale parking, tomorrow rain)
+  const smartAlertItems = useMemo<ChecklistItem[]>(() => {
+    const cfg = state.smartAlerts;
+    if (cfg && cfg.enabled === false) return [];
+    const todayKey = formatLocalDateKey();
+    const dismissed =
+      cfg?.dismissedDateKey === todayKey ? cfg.dismissedItemIds : [];
+    return deriveSmartContextAlerts({
+      now: new Date(smartClockTick),
+      batteryPercent: batteryStatus.levelPercent,
+      isCharging: batteryStatus.isCharging,
+      forecast: state.weather.enabled ? state.weather.snapshot : null,
+      activeScenarioId: activeScenario.id,
+      lastParkedLocation: state.lastParkedLocation ?? null,
+      dismissedIds: dismissed,
+      simulatedKind: simulatedSmartAlert,
+    });
+  }, [
+    state.smartAlerts,
+    smartClockTick,
+    batteryStatus.levelPercent,
+    batteryStatus.isCharging,
+    state.weather.enabled,
+    state.weather.snapshot,
+    activeScenario.id,
+    state.lastParkedLocation,
+    simulatedSmartAlert,
+  ]);
+
   // Live snapshot payload for iOS Lock/Home Screen & Android Home Screen widgets
   const widgetSnapshot = useMemo<WidgetSnapshotPayload>(
     () =>
@@ -473,7 +637,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         activeScenario,
         active: state.active,
         completedSession,
-        weatherItems,
+        weatherItems: [...weatherItems, ...smartAlertItems],
         weatherForecast: state.weather.enabled ? state.weather.snapshot : null,
         showWeatherHint: state.widget.showWeatherHint,
         language: state.preferences.language,
@@ -484,6 +648,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       state.active,
       completedSession,
       weatherItems,
+      smartAlertItems,
       state.weather.enabled,
       state.weather.snapshot,
       state.widget.showWeatherHint,
@@ -651,6 +816,75 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ]
   );
 
+  const setSmartAlertsEnabled = useCallback((enabled: boolean) => {
+    triggerSelectionHaptic();
+    if (!enabled) setSimulatedSmartAlert(null);
+    setState((prev) => ({
+      ...prev,
+      smartAlerts: {
+        enabled,
+        dismissedDateKey: prev.smartAlerts?.dismissedDateKey ?? null,
+        dismissedItemIds: prev.smartAlerts?.dismissedItemIds ?? [],
+      },
+    }));
+  }, []);
+
+  const dismissSmartAlert = useCallback((itemId: string) => {
+    triggerSelectionHaptic();
+    const todayKey = formatLocalDateKey();
+    setSimulatedSmartAlert((prevSim) =>
+      prevSim && itemId === `smart-${prevSim}` ? null : prevSim
+    );
+    setState((prev) => {
+      const prevCfg = prev.smartAlerts;
+      const currentDismissed =
+        prevCfg?.dismissedDateKey === todayKey ? prevCfg.dismissedItemIds : [];
+      const nextEntries = { ...prev.active.entries };
+      delete nextEntries[itemId];
+      return {
+        ...prev,
+        active: {
+          ...prev.active,
+          entries: nextEntries,
+        },
+        smartAlerts: {
+          enabled: prevCfg?.enabled ?? true,
+          dismissedDateKey: todayKey,
+          dismissedItemIds: currentDismissed.includes(itemId)
+            ? currentDismissed
+            : [...currentDismissed, itemId],
+        },
+      };
+    });
+  }, []);
+
+  const restoreDismissedSmartAlerts = useCallback(() => {
+    triggerSelectionHaptic();
+    setState((prev) => ({
+      ...prev,
+      smartAlerts: {
+        enabled: prev.smartAlerts?.enabled ?? true,
+        dismissedDateKey: formatLocalDateKey(),
+        dismissedItemIds: [],
+      },
+    }));
+  }, []);
+
+  const simulateSmartAlert = useCallback((kind: SmartAlertKind | null) => {
+    triggerSelectionHaptic();
+    setSimulatedSmartAlert(kind);
+    if (kind) {
+      setState((prev) => ({
+        ...prev,
+        smartAlerts: {
+          enabled: true,
+          dismissedDateKey: formatLocalDateKey(),
+          dismissedItemIds: [],
+        },
+      }));
+    }
+  }, []);
+
   const setWidgetShowWeatherHint = useCallback((showWeatherHint: boolean) => {
     triggerSelectionHaptic();
     setState((prev) => ({
@@ -691,7 +925,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ...prev,
           scenarios: prev.scenarios.map((sc) =>
             sc.id === prev.active.scenarioId
-              ? toggleCatalogItemInScenario(sc, item, enabled)
+              ? toggleCatalogItemInScenario(
+                  sc,
+                  item,
+                  enabled,
+                  prev.criticalOverrides?.[item.id]
+                )
               : sc
           ),
           active: {
@@ -791,8 +1030,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const shuffleJokes = useCallback(() => {
+    triggerSelectionHaptic();
+    setHumorSeed((prev) => prev + 1);
+  }, []);
+
   const selectScenario = useCallback((scenarioId: string) => {
     triggerSelectionHaptic();
+    setHumorSeed((prev) => prev + 1);
     setState((prev) => {
       if (prev.active.scenarioId === scenarioId) return prev;
       return {
@@ -863,17 +1108,124 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const captureLocationForItem = useCallback(
+    async (itemId: string) => {
+      setState((prev) => {
+        const existing = prev.active.entries[itemId];
+        if (!existing) return prev;
+        return {
+          ...prev,
+          active: {
+            ...prev.active,
+            entries: {
+              ...prev.active.entries,
+              [itemId]: {
+                ...existing,
+                locationStatus: 'capturing',
+              },
+            },
+          },
+        };
+      });
+
+      const res = await captureParkingLocation();
+      const lang = state.preferences.language;
+
+      if (res.ok && res.location) {
+        const savedLoc = res.location;
+        setState((prev) => {
+          const existing = prev.active.entries[itemId];
+          if (!existing) {
+            return { ...prev, lastParkedLocation: savedLoc };
+          }
+          return {
+            ...prev,
+            lastParkedLocation: savedLoc,
+            active: {
+              ...prev.active,
+              entries: {
+                ...prev.active.entries,
+                [itemId]: {
+                  ...existing,
+                  location: savedLoc,
+                  locationStatus: 'saved',
+                },
+              },
+            },
+          };
+        });
+
+        const summary = formatLocationSummary(savedLoc);
+        setInAppBanner({
+          id: makeId('banner'),
+          title: lang === 'en' ? '🅿️ Parking spot saved!' : '🅿️ Park konumu kaydedildi!',
+          body:
+            lang === 'en'
+              ? `${summary} • Tap the location badge anytime to open in Maps.`
+              : `${summary} • Dönüşte konum etiketine dokunup tek tıkla haritada açabilirsin.`,
+          kind: 'reassure',
+        });
+        return;
+      }
+
+      setState((prev) => {
+        const existing = prev.active.entries[itemId];
+        if (!existing) return prev;
+        return {
+          ...prev,
+          active: {
+            ...prev.active,
+            entries: {
+              ...prev.active.entries,
+              [itemId]: {
+                ...existing,
+                locationStatus: res.denied ? 'denied' : 'error',
+              },
+            },
+          },
+        };
+      });
+
+      if (res.denied) {
+        setInAppBanner({
+          id: makeId('banner'),
+          title:
+            lang === 'en'
+              ? 'Location permission needed'
+              : 'Park konumu için izin gerekli',
+          body:
+            lang === 'en'
+              ? 'Allow location access to automatically pin your parked car.'
+              : 'Park yerini otomatik kaydetmek için konum iznine izin verip tekrar dokun.',
+          kind: 'info',
+        });
+      }
+    },
+    [state.preferences.language]
+  );
+
   const toggleItemCheck = useCallback(
     (itemId: string) => {
       const wasChecked = Boolean(state.active.entries[itemId]);
+      const matched =
+        weatherItems.find((i) => i.id === itemId) ??
+        smartAlertItems.find((i) => i.id === itemId) ??
+        activeScenario.items.find((i) => i.id === itemId);
+      const shouldCaptureLocation = Boolean(
+        !wasChecked && matched && isLocationCaptureItem(matched)
+      );
+
+      if (wasChecked) {
+        setItemHumorBumps((prev) => ({
+          ...prev,
+          [itemId]: (prev[itemId] ?? 0) + 1,
+        }));
+      }
       if (
         !wasChecked &&
         state.preferences.itemCheckSoundsEnabled &&
         state.preferences.notificationSound !== 'silent'
       ) {
-        const matched =
-          weatherItems.find((i) => i.id === itemId) ??
-          activeScenario.items.find((i) => i.id === itemId);
         if (matched) {
           void playNotificationSound(resolveSmartSoundForItem(matched));
         }
@@ -890,6 +1242,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           nextEntries[itemId] = {
             itemId,
             checkedAt: new Date().toISOString(),
+            locationStatus: shouldCaptureLocation ? 'capturing' : undefined,
           };
         }
         return {
@@ -903,13 +1256,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           },
         };
       });
+
+      if (shouldCaptureLocation) {
+        void captureLocationForItem(itemId);
+      }
     },
     [
       state.active.entries,
       state.preferences.itemCheckSoundsEnabled,
       state.preferences.notificationSound,
       weatherItems,
+      smartAlertItems,
       activeScenario.items,
+      captureLocationForItem,
     ]
   );
 
@@ -923,29 +1282,45 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [state.preferences.itemCheckSoundsEnabled, state.preferences.notificationSound]);
 
-  const checkAllActiveItems = useCallback((itemIds: string[]) => {
-    if (itemIds.length === 0) return;
-    triggerSuccessHaptic();
-    const nowIso = new Date().toISOString();
-    setState((prev) => {
-      const nextEntries = { ...prev.active.entries };
-      for (const id of itemIds) {
-        if (!nextEntries[id]) {
-          nextEntries[id] = { itemId: id, checkedAt: nowIso };
+  const checkAllActiveItems = useCallback(
+    (itemIds: string[]) => {
+      if (itemIds.length === 0) return;
+      triggerSuccessHaptic();
+      const nowIso = new Date().toISOString();
+      const locationIdsToCapture: string[] = [];
+
+      setState((prev) => {
+        const nextEntries = { ...prev.active.entries };
+        for (const id of itemIds) {
+          if (!nextEntries[id]) {
+            const matched = activeScenario.items.find((it) => it.id === id);
+            const wantsLoc = Boolean(matched && isLocationCaptureItem(matched));
+            if (wantsLoc) locationIdsToCapture.push(id);
+            nextEntries[id] = {
+              itemId: id,
+              checkedAt: nowIso,
+              locationStatus: wantsLoc ? 'capturing' : undefined,
+            };
+          }
         }
+        return {
+          ...prev,
+          active: {
+            ...prev.active,
+            entries: nextEntries,
+            completedSessionId: null,
+            completedAt: null,
+            lastActiveDate: formatLocalDateKey(),
+          },
+        };
+      });
+
+      for (const id of locationIdsToCapture) {
+        void captureLocationForItem(id);
       }
-      return {
-        ...prev,
-        active: {
-          ...prev.active,
-          entries: nextEntries,
-          completedSessionId: null,
-          completedAt: null,
-          lastActiveDate: formatLocalDateKey(),
-        },
-      };
-    });
-  }, []);
+    },
+    [activeScenario.items, captureLocationForItem]
+  );
 
   const attachPhotoProof = useCallback(async (itemId: string, sourceUri: string) => {
     const savedUri = await persistProofPhoto(sourceUri, itemId);
@@ -959,6 +1334,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           entries: {
             ...prev.active.entries,
             [itemId]: {
+              ...existing,
               itemId,
               checkedAt: existing?.checkedAt ?? new Date().toISOString(),
               photoUri: savedUri,
@@ -1008,6 +1384,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const updateItem = useCallback((scenarioId: string, updated: ChecklistItem) => {
     setState((prev) => ({
       ...prev,
+      criticalOverrides: {
+        ...(prev.criticalOverrides ?? {}),
+        [updated.id]: updated.isCritical,
+      },
+      customOptionalItems: prev.customOptionalItems.map((it) =>
+        it.id === updated.id ? { ...it, isCritical: updated.isCritical } : it
+      ),
       scenarios: prev.scenarios.map((s) =>
         s.id === scenarioId
           ? {
@@ -1016,6 +1399,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             }
           : s
       ),
+    }));
+  }, []);
+
+  const toggleItemCritical = useCallback((itemId: string, nextCritical: boolean) => {
+    triggerSelectionHaptic();
+    setState((prev) => ({
+      ...prev,
+      criticalOverrides: {
+        ...(prev.criticalOverrides ?? {}),
+        [itemId]: nextCritical,
+      },
+      customOptionalItems: prev.customOptionalItems.map((it) =>
+        it.id === itemId ? { ...it, isCritical: nextCritical } : it
+      ),
+      scenarios: applyItemCriticalToScenarios(prev.scenarios, itemId, nextCritical),
     }));
   }, []);
 
@@ -1086,7 +1484,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const completeDeparture = useCallback((): CheckSession | null => {
     const nowIso = new Date().toISOString();
-    const items = [...weatherItems, ...activeScenario.items.filter((it) => it.enabled)];
+    const items = [
+      ...weatherItems,
+      ...smartAlertItems,
+      ...activeScenario.items.filter((it) => it.enabled),
+    ];
     const entries = state.active.entries;
 
     const events: CheckEvent[] = items
@@ -1102,6 +1504,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         isCritical: it.isCritical,
         checkedAt: entries[it.id].checkedAt,
         photoUri: entries[it.id].photoUri,
+        location: entries[it.id].location,
       }));
     if (events.length === 0) return null;
 
@@ -1127,10 +1530,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }));
     triggerSuccessHaptic();
     return session;
-  }, [weatherItems, activeScenario, state.active.entries]);
+  }, [weatherItems, smartAlertItems, activeScenario, state.active.entries]);
 
   const startNewDeparture = useCallback(() => {
     triggerSelectionHaptic();
+    setHumorSeed((prev) => prev + 1);
     setState((prev) => ({
       ...prev,
       active: resetActiveDeparture(prev.active, prev.active.scenarioId),
@@ -1182,6 +1586,157 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ...prev,
       routines: prev.routines.filter((r) => r.id !== routineId),
     }));
+  }, []);
+
+  const saveItemReminder = useCallback(
+    async (config: ItemReminderConfig): Promise<boolean> => {
+      if (config.enabled) {
+        const granted = await ensureNotificationPermissions(
+          state.preferences.notificationSound
+        );
+        if (!granted) return false;
+      }
+      triggerSuccessHaptic();
+      setState((prev) => ({
+        ...prev,
+        itemReminders: {
+          ...(prev.itemReminders ?? {}),
+          [config.itemId]: config,
+        },
+      }));
+
+      const lang = state.preferences.language;
+      const badge = formatReminderBadge(config, lang);
+      if (config.enabled && badge) {
+        setInAppBanner({
+          id: makeId('med_saved'),
+          title:
+            lang === 'en'
+              ? '⏰ Medicine reminder set!'
+              : '⏰ İlaç hatırlatması kuruldu!',
+          body:
+            lang === 'en'
+              ? `${badge} • We will nudge you right on time.`
+              : `${badge} • Saat gelince seni esprili bildirimle dürteceğim.`,
+          kind: 'reassure',
+        });
+      }
+      return true;
+    },
+    [state.preferences.language, state.preferences.notificationSound]
+  );
+
+  const triggerItemReminderPreview = useCallback(
+    async (config: ItemReminderConfig): Promise<void> => {
+      const msg = pickMedicationReminderCopy(
+        state.preferences.language,
+        state.preferences.notificationTone,
+        config.note,
+        Date.now()
+      );
+      const medSound: NotificationSoundId =
+        state.preferences.notificationSound === 'silent'
+          ? 'silent'
+          : 'pill-shake';
+      await sendImmediateLocalNotification(msg.title, msg.body, medSound);
+      if (Platform.OS === 'web') {
+        void playNotificationSound(medSound);
+      }
+      triggerCheckHaptic(true);
+      setInAppBanner({
+        id: makeId('med_preview'),
+        title: msg.title,
+        body: msg.body,
+        kind: 'remind',
+      });
+    },
+    [
+      state.preferences.language,
+      state.preferences.notificationTone,
+      state.preferences.notificationSound,
+    ]
+  );
+
+  const startItemCountdown = useCallback(
+    async (
+      itemId: string,
+      durationMinutes: number,
+      label: string
+    ): Promise<boolean> => {
+      const mins = Math.max(1, Math.min(720, Math.round(durationMinutes)));
+      await ensureNotificationPermissions(state.preferences.notificationSound);
+      triggerSuccessHaptic();
+
+      const endsAt = new Date(Date.now() + mins * 60 * 1000).toISOString();
+      const timer: ItemCountdownTimer = {
+        itemId,
+        label,
+        durationMinutes: mins,
+        endsAt,
+      };
+      setState((prev) => ({
+        ...prev,
+        itemCountdowns: {
+          ...(prev.itemCountdowns ?? {}),
+          [itemId]: timer,
+        },
+      }));
+
+      const lang = state.preferences.language;
+      setInAppBanner({
+        id: makeId('timer_start'),
+        title:
+          lang === 'en'
+            ? `⏳ ${mins}-min timer started!`
+            : `⏳ ${mins} dk geri sayım başladı!`,
+        body:
+          lang === 'en'
+            ? `${label} • I will alert you as soon as time is up.`
+            : `${label} • Süre bitince hemen haber vereceğim.`,
+        kind: 'reassure',
+      });
+      return true;
+    },
+    [state.preferences.language, state.preferences.notificationSound]
+  );
+
+  const cancelItemCountdown = useCallback((itemId: string) => {
+    triggerSelectionHaptic();
+    setState((prev) => {
+      const next = { ...(prev.itemCountdowns ?? {}) };
+      delete next[itemId];
+      return { ...prev, itemCountdowns: next };
+    });
+  }, []);
+
+  const saveQuickContact = useCallback((contact: QuickContactConfig) => {
+    setState((prev) => ({
+      ...prev,
+      quickContact: contact,
+    }));
+  }, []);
+
+  const markItemChecked = useCallback((itemId: string) => {
+    triggerCheckHaptic(true);
+    setState((prev) => {
+      if (prev.active.entries[itemId]) return prev;
+      return {
+        ...prev,
+        active: {
+          ...prev.active,
+          entries: {
+            ...prev.active.entries,
+            [itemId]: {
+              itemId,
+              checkedAt: new Date().toISOString(),
+            },
+          },
+          completedSessionId: null,
+          completedAt: null,
+          lastActiveDate: formatLocalDateKey(),
+        },
+      };
+    });
   }, []);
 
   const setTrollRemindersEnabled = useCallback(
@@ -1248,14 +1803,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         prevCount
       );
 
-      await sendImmediateLocalNotification(
-        msg.title,
-        msg.body,
+      const contextSound = resolveSmartSoundForWeatherContext(
+        targetContext,
         state.preferences.notificationSound
       );
+      await sendImmediateLocalNotification(msg.title, msg.body, contextSound);
       // On native the notification itself plays the sound.
       if (Platform.OS === 'web') {
-        void playNotificationSound(state.preferences.notificationSound);
+        void playNotificationSound(contextSound);
       }
       triggerCheckHaptic(true);
 
@@ -1558,6 +2113,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       stats,
       inAppBanner,
       dismissBanner,
+      humorSeed,
+      itemHumorBumps,
+      shuffleJokes,
       weatherItems,
       weatherLoading,
       refreshWeather,
@@ -1565,6 +2123,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       dismissWeatherSuggestion,
       restoreDismissedWeather,
       simulateWeatherScenario,
+      smartAlertItems,
+      batteryStatus,
+      simulatedSmartAlert,
+      setSmartAlertsEnabled,
+      dismissSmartAlert,
+      restoreDismissedSmartAlerts,
+      simulateSmartAlert,
       widgetSnapshot,
       setWidgetShowWeatherHint,
       syncWidgetNow,
@@ -1577,6 +2142,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addScenario,
       deleteScenario,
       toggleItemCheck,
+      captureLocationForItem,
       checkAllActiveItems,
       playDoorLocked,
       attachPhotoProof,
@@ -1584,6 +2150,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addItem,
       updateItem,
       toggleScenarioItemEnabled,
+      toggleItemCritical,
       deleteItem,
       moveItem,
       completeDeparture,
@@ -1591,6 +2158,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addRoutine,
       toggleRoutine,
       deleteRoutine,
+      saveItemReminder,
+      triggerItemReminderPreview,
+      startItemCountdown,
+      cancelItemCountdown,
+      saveQuickContact,
+      markItemChecked,
       setTrollRemindersEnabled,
       setTrollReminderTime,
       triggerTrollNotificationNow,
@@ -1619,6 +2192,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       stats,
       inAppBanner,
       dismissBanner,
+      humorSeed,
+      itemHumorBumps,
+      shuffleJokes,
       weatherItems,
       weatherLoading,
       refreshWeather,
@@ -1626,6 +2202,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       dismissWeatherSuggestion,
       restoreDismissedWeather,
       simulateWeatherScenario,
+      smartAlertItems,
+      batteryStatus,
+      simulatedSmartAlert,
+      setSmartAlertsEnabled,
+      dismissSmartAlert,
+      restoreDismissedSmartAlerts,
+      simulateSmartAlert,
       widgetSnapshot,
       setWidgetShowWeatherHint,
       syncWidgetNow,
@@ -1638,6 +2221,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addScenario,
       deleteScenario,
       toggleItemCheck,
+      captureLocationForItem,
       checkAllActiveItems,
       playDoorLocked,
       attachPhotoProof,
@@ -1645,6 +2229,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addItem,
       updateItem,
       toggleScenarioItemEnabled,
+      toggleItemCritical,
       deleteItem,
       moveItem,
       completeDeparture,
@@ -1652,6 +2237,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addRoutine,
       toggleRoutine,
       deleteRoutine,
+      saveItemReminder,
+      triggerItemReminderPreview,
+      startItemCountdown,
+      cancelItemCountdown,
+      saveQuickContact,
+      markItemChecked,
       setTrollRemindersEnabled,
       setTrollReminderTime,
       triggerTrollNotificationNow,

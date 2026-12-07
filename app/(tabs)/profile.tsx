@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -11,8 +11,9 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SoundPickerGrid } from '../../src/components/SoundPickerGrid';
+import { computeWorryReportCard } from '../../src/domain/smartFeaturesLogic';
 import { useApp } from '../../src/store/AppContext';
-import { cardShadow, RADII, SERIF_FONT } from '../../src/theme/tokens';
+import { cardShadow, FONTS, RADII } from '../../src/theme/tokens';
 import type { PhotoRetentionDays, ThemeMode } from '../../src/types/models';
 
 export default function ProfileScreen() {
@@ -59,6 +60,16 @@ export default function ProfileScreen() {
       : t.profile.streakUnit
   }`;
 
+  const worryReport = useMemo(
+    () =>
+      computeWorryReportCard(
+        state.sessions,
+        state.lastParkedLocation,
+        state.preferences.language
+      ),
+    [state.sessions, state.lastParkedLocation, state.preferences.language]
+  );
+
   return (
     <SafeAreaView
       edges={['top']}
@@ -69,49 +80,133 @@ export default function ProfileScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.container}>
-          {/* Header */}
+          {/* Neo-Swiss Header */}
           <Text
             style={[
               styles.title,
-              { color: palette.primary, fontFamily: SERIF_FONT },
+              { color: palette.text, fontFamily: FONTS.display },
             ]}
           >
-            {t.profile.title}
+            {t.profile.title.toLocaleUpperCase(
+              state.preferences.language === 'tr' ? 'tr-TR' : 'en-US'
+            )}
           </Text>
 
-          {/* Compact 1-Row Peace Stats Strip */}
+          {/* 2x2 Modular Bento Stats Grid */}
+          <View style={styles.bentoStatsGrid}>
+            {[
+              { value: String(stats.totalDepartures), label: t.profile.statDepartures, accent: true },
+              { value: String(stats.totalChecks), label: t.profile.statChecks, accent: false },
+              { value: streakText, label: t.profile.statStreak, accent: false },
+              { value: String(stats.photoProofsCount), label: t.profile.statPhotos, accent: false },
+            ].map((item) => (
+              <View
+                key={item.label}
+                style={[
+                  styles.bentoStatTile,
+                  cardShadow(palette),
+                  {
+                    backgroundColor: item.accent ? palette.primary : palette.surface,
+                    borderColor: item.accent ? palette.primary : palette.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.bentoStatLab,
+                    {
+                      color: item.accent
+                        ? 'rgba(255,255,255,0.82)'
+                        : palette.textMuted,
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {item.label.toLocaleUpperCase(
+                    state.preferences.language === 'tr' ? 'tr-TR' : 'en-US'
+                  )}
+                </Text>
+                <Text
+                  style={[
+                    styles.bentoStatVal,
+                    { color: item.accent ? '#FFFFFF' : palette.text },
+                  ]}
+                >
+                  {item.value}
+                </Text>
+              </View>
+            ))}
+          </View>
+
+          {/* Worry Report Card ("Kaygı Karnesi") */}
           <View
             style={[
-              styles.statsStrip,
+              styles.reportCard,
               cardShadow(palette),
-              { backgroundColor: palette.surface, borderColor: palette.border },
+              {
+                backgroundColor: palette.surface,
+                borderColor: palette.border,
+              },
             ]}
           >
-            {[
-              { value: String(stats.totalDepartures), label: t.profile.statDepartures },
-              { value: String(stats.totalChecks), label: t.profile.statChecks },
-              { value: streakText, label: t.profile.statStreak },
-              { value: String(stats.photoProofsCount), label: t.profile.statPhotos },
-            ].map((item, idx) => (
-              <React.Fragment key={item.label}>
-                {idx > 0 ? (
-                  <View
-                    style={[styles.statDivider, { backgroundColor: palette.border }]}
-                  />
-                ) : null}
-                <View style={styles.statCol}>
-                  <Text style={[styles.statVal, { color: palette.primary }]}>
-                    {item.value}
-                  </Text>
+            <View style={styles.reportTopRow}>
+              <View
+                style={[
+                  styles.reportBadge,
+                  { backgroundColor: palette.primarySoft },
+                ]}
+              >
+                <Text style={[styles.reportBadgeText, { color: palette.primary }]}>
+                  {state.preferences.language === 'en'
+                    ? '🧾 WORRY REPORT CARD'
+                    : '🧾 KAYGI KARNESİ'}
+                </Text>
+              </View>
+              <Text style={[styles.reportCountMono, { color: palette.success }]}>
+                {worryReport.totalWorriesSilenced}{' '}
+                {state.preferences.language === 'en' ? 'CLEARED' : 'BERTARAF'}
+              </Text>
+            </View>
+
+            <View style={styles.rankRow}>
+              <View
+                style={[
+                  styles.rankEmojiBox,
+                  { backgroundColor: palette.backgroundSoft },
+                ]}
+              >
+                <Text style={styles.rankEmoji}>{worryReport.rankEmoji}</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.rankTitle, { color: palette.text }]}>
+                  {worryReport.rankTitle}
+                </Text>
+                <Text style={[styles.rankSub, { color: palette.textSecondary }]}>
+                  {worryReport.rankSubtitle}
+                </Text>
+              </View>
+            </View>
+
+            {worryReport.highlights.length > 0 ? (
+              <View
+                style={[
+                  styles.highlightsBox,
+                  {
+                    backgroundColor: palette.backgroundSoft,
+                    borderColor: palette.border,
+                  },
+                ]}
+              >
+                {worryReport.highlights.map((line, idx) => (
                   <Text
-                    style={[styles.statLab, { color: palette.textMuted }]}
-                    numberOfLines={1}
+                    key={idx}
+                    style={[styles.highlightLine, { color: palette.text }]}
                   >
-                    {item.label}
+                    {line}
                   </Text>
-                </View>
-              </React.Fragment>
-            ))}
+                ))}
+              </View>
+            ) : null}
           </View>
 
           {/* Grouped Preferences Card */}
@@ -482,48 +577,47 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   title: {
-    fontSize: 26,
-    fontWeight: '700',
-    fontStyle: 'italic',
+    fontSize: 22,
+    letterSpacing: -0.6,
   },
-  statsStrip: {
+  bentoStatsGrid: {
     flexDirection: 'row',
-    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  bentoStatTile: {
+    width: '48%',
+    flexGrow: 1,
     borderRadius: RADII.xl,
-    paddingVertical: 16,
-    paddingHorizontal: 8,
+    borderWidth: 1.5,
+    padding: 14,
+    gap: 6,
   },
-  statCol: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 4,
+  bentoStatLab: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 9.5,
+    letterSpacing: 0.7,
   },
-  statVal: {
-    fontSize: 19,
-    fontWeight: '700',
+  bentoStatVal: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 23,
+    letterSpacing: -0.6,
     fontVariant: ['tabular-nums'],
-  },
-  statLab: {
-    fontSize: 11,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  statDivider: {
-    width: 1,
-    height: 28,
   },
   card: {
     borderRadius: RADII.xl,
-    padding: 18,
-    gap: 15,
+    borderWidth: 1.5,
+    padding: 16,
+    gap: 14,
   },
   settingBlock: {
     gap: 8,
   },
   settingLabel: {
-    fontSize: 12.5,
-    fontWeight: '700',
+    fontFamily: FONTS.monoBold,
+    fontSize: 10.5,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
   },
   divider: {
     height: 1,
@@ -536,9 +630,10 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 42,
     borderRadius: RADII.md,
-    borderWidth: 1,
+    borderWidth: 1.5,
     paddingHorizontal: 12,
     fontSize: 14,
+    fontFamily: FONTS.medium,
   },
   saveSmallBtn: {
     height: 42,
@@ -549,19 +644,19 @@ const styles = StyleSheet.create({
   },
   saveSmallText: {
     fontSize: 13,
-    fontWeight: '700',
+    fontFamily: FONTS.display,
   },
   segmentedTrack: {
     flexDirection: 'row',
-    borderRadius: RADII.pill,
-    borderWidth: 1,
+    borderRadius: RADII.md,
+    borderWidth: 1.5,
     padding: 3,
     gap: 3,
   },
   segmentBtn: {
     flex: 1,
     height: 36,
-    borderRadius: RADII.pill,
+    borderRadius: 9,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -570,7 +665,7 @@ const styles = StyleSheet.create({
   },
   segmentText: {
     fontSize: 12.5,
-    fontWeight: '700',
+    fontFamily: FONTS.displaySemi,
   },
   toneHelperDesc: {
     fontSize: 12,
@@ -652,5 +747,69 @@ const styles = StyleSheet.create({
   confirmBtnText: {
     fontSize: 14,
     fontWeight: '700',
+  },
+  reportCard: {
+    borderRadius: RADII.xl,
+    borderWidth: 1.5,
+    padding: 16,
+    gap: 12,
+  },
+  reportTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  reportBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 7,
+  },
+  reportBadgeText: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 9.5,
+    letterSpacing: 0.7,
+  },
+  reportCountMono: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 10.5,
+    letterSpacing: 0.5,
+  },
+  rankRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  rankEmojiBox: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rankEmoji: {
+    fontSize: 24,
+  },
+  rankTitle: {
+    fontFamily: FONTS.display,
+    fontSize: 17,
+    letterSpacing: -0.3,
+  },
+  rankSub: {
+    fontFamily: FONTS.regular,
+    fontSize: 12.5,
+    lineHeight: 17,
+    marginTop: 2,
+  },
+  highlightsBox: {
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    padding: 11,
+    gap: 6,
+  },
+  highlightLine: {
+    fontFamily: FONTS.medium,
+    fontSize: 12.5,
+    lineHeight: 17,
   },
 });

@@ -91,12 +91,75 @@ interface OpenMeteoResponse {
     wind_speed_10m_max?: number[];
     uv_index_max?: number[];
     weather_code?: number[];
+    sunset?: string[];
   };
 }
 
+interface OpenMeteoAirQualityResponse {
+  current?: {
+    european_aqi?: number;
+    pm10?: number;
+    alder_pollen?: number;
+    birch_pollen?: number;
+    grass_pollen?: number;
+    mugwort_pollen?: number;
+    olive_pollen?: number;
+    ragweed_pollen?: number;
+  };
+}
+
+async function fetchAirQualityAndPollen(
+  latitude: number,
+  longitude: number
+): Promise<{ pollenLevel?: 'low' | 'moderate' | 'high'; airQualityIndex?: number }> {
+  try {
+    const params = new URLSearchParams({
+      latitude: latitude.toFixed(2),
+      longitude: longitude.toFixed(2),
+      current:
+        'european_aqi,pm10,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen',
+      timezone: 'auto',
+    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    const res = await fetch(
+      `https://air-quality-api.open-meteo.com/v1/air-quality?${params.toString()}`,
+      { signal: controller.signal }
+    );
+    clearTimeout(timer);
+    if (!res.ok) return {};
+    const data = (await res.json()) as OpenMeteoAirQualityResponse;
+    const cur = data.current;
+    if (!cur) return {};
+
+    const aqi = typeof cur.european_aqi === 'number' ? Math.round(cur.european_aqi) : undefined;
+    const pm10 = typeof cur.pm10 === 'number' ? cur.pm10 : 0;
+    const maxPollen = Math.max(
+      cur.alder_pollen ?? 0,
+      cur.birch_pollen ?? 0,
+      cur.grass_pollen ?? 0,
+      cur.mugwort_pollen ?? 0,
+      cur.olive_pollen ?? 0,
+      cur.ragweed_pollen ?? 0
+    );
+
+    let pollenLevel: 'low' | 'moderate' | 'high' = 'low';
+    if (maxPollen >= 50 || pm10 >= 50 || (aqi ?? 0) >= 60) {
+      pollenLevel = 'high';
+    } else if (maxPollen >= 20 || pm10 >= 30 || (aqi ?? 0) >= 40) {
+      pollenLevel = 'moderate';
+    }
+
+    return { pollenLevel, airQualityIndex: aqi };
+  } catch {
+    return {};
+  }
+}
+
 /**
- * Fetches today's forecast from Open-Meteo (100% free, zero API keys, privacy-friendly).
- * Specifically inspects evening hours (18:00-23:00) to detect sharp evening temperature drops.
+ * Fetches today's & tomorrow's forecast from Open-Meteo (100% free, zero API keys, privacy-friendly).
+ * Specifically inspects evening hours (18:00-23:00), sunset time, tomorrow's morning weather,
+ * and optional pollen/air quality signals.
  */
 export async function fetchOpenMeteoForecast(
   latitude: number,
@@ -112,16 +175,19 @@ export async function fetchOpenMeteoForecast(
       current: 'temperature_2m,weather_code',
       hourly: 'temperature_2m,precipitation_probability',
       daily:
-        'temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,uv_index_max,weather_code',
+        'temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,uv_index_max,weather_code,sunset',
       timezone: 'auto',
-      forecast_days: '1',
+      forecast_days: '2',
     });
 
     const url = `https://api.open-meteo.com/v1/forecast?${params.toString()}`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
 
-    const response = await fetch(url, { signal: controller.signal });
+    const [response, aqData] = await Promise.all([
+      fetch(url, { signal: controller.signal }),
+      fetchAirQualityAndPollen(latitude, longitude),
+    ]);
     clearTimeout(timer);
 
     if (!response.ok) return null;
@@ -131,15 +197,26 @@ export async function fetchOpenMeteoForecast(
     const currentCode = data.current?.weather_code ?? data.daily?.weather_code?.[0] ?? 0;
     const todayMaxC = data.daily?.temperature_2m_max?.[0] ?? currentTempC;
     const dailyMinC = data.daily?.temperature_2m_min?.[0] ?? currentTempC;
+    const sunsetIso = data.daily?.sunset?.[0];
+    const tomorrowPrecipProbabilityMax =
+      typeof data.daily?.precipitation_probability_max?.[1] === 'number'
+        ? Math.round(data.daily.precipitation_probability_max[1])
+        : undefined;
+    const tomorrowMinC =
+      typeof data.daily?.temperature_2m_min?.[1] === 'number'
+        ? Math.round(data.daily.temperature_2m_min[1])
+        : undefined;
 
-    // Extract evening minimum temperature between 18:00 and 23:00 local time
+    // Extract today's evening minimum temperature between 18:00 and 23:00 local time
     let eveningMinC = dailyMinC;
     const hourlyTimes = data.hourly?.time ?? [];
     const hourlyTemps = data.hourly?.temperature_2m ?? [];
+    const todayPrefix = hourlyTimes[0]?.slice(0, 10) ?? '';
     const eveningTemps: number[] = [];
 
     for (let i = 0; i < hourlyTimes.length; i += 1) {
       const timeStr = hourlyTimes[i]; // e.g. "2026-12-02T19:00"
+      if (todayPrefix && !timeStr.startsWith(todayPrefix)) continue;
       const hourPart = Number(timeStr.slice(11, 13));
       if (hourPart >= 18 && hourPart <= 23 && typeof hourlyTemps[i] === 'number') {
         eveningTemps.push(hourlyTemps[i]);
@@ -150,8 +227,15 @@ export async function fetchOpenMeteoForecast(
     }
 
     const hourlyPrecip = data.hourly?.precipitation_probability ?? [];
+    const todayHourlyPrecip: number[] = [];
+    for (let i = 0; i < hourlyTimes.length; i += 1) {
+      if (todayPrefix && !hourlyTimes[i].startsWith(todayPrefix)) continue;
+      if (typeof hourlyPrecip[i] === 'number') {
+        todayHourlyPrecip.push(hourlyPrecip[i]);
+      }
+    }
     const precipFromHourly =
-      hourlyPrecip.length > 0 ? Math.max(...hourlyPrecip) : 0;
+      todayHourlyPrecip.length > 0 ? Math.max(...todayHourlyPrecip) : 0;
     const precipProbabilityMax = Math.max(
       data.daily?.precipitation_probability_max?.[0] ?? 0,
       precipFromHourly
@@ -172,6 +256,11 @@ export async function fetchOpenMeteoForecast(
       windSpeedMaxKmh: Math.round(windSpeedMaxKmh),
       uvIndexMax: Math.round(uvIndexMax),
       weatherCode: currentCode,
+      sunsetIso,
+      tomorrowPrecipProbabilityMax,
+      tomorrowMinC,
+      pollenLevel: aqData.pollenLevel,
+      airQualityIndex: aqData.airQualityIndex,
       isSimulated: false,
       isFallbackLocation,
       simulationKind: null,

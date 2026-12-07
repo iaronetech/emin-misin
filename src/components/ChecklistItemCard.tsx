@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   Image,
   Pressable,
@@ -14,347 +15,673 @@ import {
   getLocalizedItemTitle,
 } from '../domain/logic';
 import {
-  FONTS,
-  getItemVisualTone,
-  RADII,
-  softItemShadow,
-  type ThemePalette,
-} from '../theme/tokens';
+  formatReminderBadge,
+  isReminderSupportedItem,
+} from '../domain/itemReminderLogic';
+import {
+  formatCountdownRemaining,
+  getRemainingCountdownMs,
+  isCountdownSupportedItem,
+  isQuickMessageItem,
+} from '../domain/smartFeaturesLogic';
+import { getItemEmoji } from '../domain/wittyCopy';
+import {
+  formatLocationSummary,
+  isLocationCaptureItem,
+  openLocationInMaps,
+} from '../services/parkingLocation';
+import { FONTS, RADII, type ThemePalette } from '../theme/tokens';
 import type {
   ActiveCheckEntry,
   ChecklistItem,
+  ItemCountdownTimer,
+  ItemReminderConfig,
   Language,
+  SavedLocationProof,
 } from '../types/models';
 
 interface ChecklistItemCardProps {
   item: ChecklistItem;
   entry?: ActiveCheckEntry;
+  reminder?: ItemReminderConfig;
+  countdown?: ItemCountdownTimer;
+  countdownNowMs?: number;
+  staleParkingLocation?: SavedLocationProof | null;
   lang: Language;
   palette: ThemePalette;
+  subtitleOverride?: string;
   editOrderMode: boolean;
   canMoveUp: boolean;
   canMoveDown: boolean;
+  isLast?: boolean;
   smartTagLabel: string;
+  criticalLabel: string;
   addPhotoLabel: string;
   dismissLabel: string;
   onToggle: () => void;
+  onRetryLocation?: () => void;
+  onOpenReminder?: () => void;
+  onOpenCountdown?: () => void;
+  onOpenQuickMessage?: () => void;
   onDismissWeather?: () => void;
   onOpenPhotoPicker: () => void;
   onViewPhoto: () => void;
   onMoveUp: () => void;
   onMoveDown: () => void;
+  onToggleCritical?: () => void;
   onEdit: () => void;
   onRemove: () => void;
 }
 
+/**
+ * Design 3 — Neo-Swiss Precision Table Row:
+ * Crisp square checkbox toggle, clean hairline divider, signal-red KRİTİK badge,
+ * cobalt HAVA tag, miniature square proof photo, and right-aligned monospace timestamp.
+ */
 export function ChecklistItemCard({
   item,
   entry,
+  reminder,
+  countdown,
+  countdownNowMs,
+  staleParkingLocation,
   lang,
   palette,
+  subtitleOverride,
   editOrderMode,
   canMoveUp,
   canMoveDown,
+  isLast = false,
   smartTagLabel,
+  criticalLabel,
   addPhotoLabel,
   dismissLabel,
   onToggle,
+  onRetryLocation,
+  onOpenReminder,
+  onOpenCountdown,
+  onOpenQuickMessage,
   onDismissWeather,
   onOpenPhotoPicker,
   onViewPhoto,
   onMoveUp,
   onMoveDown,
+  onToggleCritical,
   onEdit,
   onRemove,
 }: ChecklistItemCardProps) {
   const checked = Boolean(entry);
   const hasPhoto = Boolean(entry?.photoUri);
   const isWeather = Boolean(item.isWeatherSuggestion);
-  const tone = getItemVisualTone(item.icon, palette.mode);
+  const isSmart = Boolean(item.isSmartAlert);
+  const isDynamic = isWeather || isSmart;
+  const capturesLoc = isLocationCaptureItem(item);
+  const supportsRem = isReminderSupportedItem(item);
+  const supportsCountdown = isCountdownSupportedItem(item);
+  const supportsQuickMsg = isQuickMessageItem(item);
+  const reminderBadge = formatReminderBadge(reminder, lang);
+  const remainingCountdownMs = getRemainingCountdownMs(
+    countdown,
+    countdownNowMs ?? Date.now()
+  );
+  const hasRunningCountdown = Boolean(countdown && remainingCountdownMs > 0);
+  const emoji = getItemEmoji(item);
+  const subtitleText = subtitleOverride ?? getLocalizedItemSubtitle(item, lang);
 
-  const scaleAnim = useRef(new Animated.Value(1)).current;
   const checkPopAnim = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     if (checked) {
-      checkPopAnim.setValue(0.82);
+      checkPopAnim.setValue(0.8);
       Animated.spring(checkPopAnim, {
         toValue: 1,
-        friction: 5,
-        tension: 180,
+        friction: 6,
+        tension: 210,
         useNativeDriver: true,
       }).start();
     }
   }, [checked, checkPopAnim]);
 
-  const handlePressIn = () => {
-    Animated.spring(scaleAnim, {
-      toValue: 0.975,
-      friction: 8,
-      tension: 240,
-      useNativeDriver: true,
-    }).start();
-  };
-
-  const handlePressOut = () => {
-    Animated.spring(scaleAnim, {
-      toValue: 1,
-      friction: 6,
-      tension: 200,
-      useNativeDriver: true,
-    }).start();
-  };
-
   return (
-    <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
-      <Pressable
-        onPress={editOrderMode ? undefined : onToggle}
-        onPressIn={editOrderMode ? undefined : handlePressIn}
-        onPressOut={editOrderMode ? undefined : handlePressOut}
+    <Pressable
+      onPress={editOrderMode ? undefined : onToggle}
+      style={({ pressed }) => [
+        styles.row,
+        {
+          backgroundColor: checked ? palette.successSoft : palette.surface,
+          borderBottomWidth: isLast ? 0 : 1,
+          borderBottomColor: palette.border,
+          opacity: pressed && !editOrderMode ? 0.88 : 1,
+        },
+      ]}
+    >
+      {/* Sharp square Swiss checkbox */}
+      <Animated.View
         style={[
-          styles.itemCard,
-          softItemShadow(palette),
+          styles.checkbox,
           {
-            backgroundColor: checked ? palette.successSoft : palette.surface,
-            borderColor: isWeather && !checked ? tone.bg : 'transparent',
-            borderWidth: isWeather && !checked ? 1.5 : 0,
+            backgroundColor: checked ? palette.success : 'transparent',
+            borderColor: checked ? palette.success : palette.borderStrong,
+            transform: [{ scale: checkPopAnim }],
           },
         ]}
       >
-        {/* Pastel squircle icon tile -> springs into crisp emerald checkmark */}
-        <Animated.View
+        {checked ? <Ionicons name="checkmark" size={16} color="#FFFFFF" /> : null}
+      </Animated.View>
+
+      {/* Main item label & subtle secondary hint */}
+      <View style={styles.itemBody}>
+        <Text
           style={[
-            styles.iconTile,
+            styles.itemTitle,
             {
-              backgroundColor: checked ? palette.success : tone.bg,
-              transform: [{ scale: checkPopAnim }],
+              color: checked ? palette.textSecondary : palette.text,
+              fontFamily: FONTS.displaySemi,
             },
           ]}
+          numberOfLines={3}
         >
-          {checked ? (
-            <Ionicons name="checkmark" size={20} color="#FFFFFF" />
-          ) : (
-            <Ionicons name={item.icon} size={20} color={tone.tint} />
-          )}
-        </Animated.View>
+          {getLocalizedItemTitle(item, lang)} {emoji}
+        </Text>
 
-        {/* Clean scannable text */}
-        <View style={styles.itemBody}>
-          <View style={styles.titleRow}>
-            <Text
-              style={[
-                styles.itemTitle,
-                {
-                  color: palette.text,
-                  fontFamily: FONTS.semibold,
-                  opacity: checked ? 0.8 : 1,
-                },
-              ]}
-              numberOfLines={2}
-            >
-              {getLocalizedItemTitle(item, lang)}
-            </Text>
-          </View>
-
-          {checked && entry ? (
-            <View style={styles.checkedMetaLine}>
-              <Ionicons name="checkmark-done" size={13} color={palette.success} />
-              <Text
-                style={[
-                  styles.checkedTime,
-                  { color: palette.success, fontFamily: FONTS.bold },
-                ]}
-              >
-                {formatTimeHHMM(entry.checkedAt)}
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.subRow}>
-              {isWeather ? (
-                <View style={[styles.weatherPill, { backgroundColor: tone.bg }]}>
-                  <Text
-                    style={[
-                      styles.weatherPillText,
-                      { color: tone.tint, fontFamily: FONTS.bold },
-                    ]}
-                  >
-                    {smartTagLabel}
-                  </Text>
-                </View>
-              ) : null}
-              <Text
-                style={[
-                  styles.itemSubtitle,
-                  {
-                    color: isWeather ? tone.tint : palette.textMuted,
-                    fontFamily: isWeather ? FONTS.semibold : FONTS.regular,
-                  },
-                ]}
-                numberOfLines={1}
-              >
-                {getLocalizedItemSubtitle(item, lang)}
-              </Text>
-            </View>
-          )}
-        </View>
-
-        {/* Trailing action: Weather dismiss / Edit controls (with 1-tap remove!) / Photo proof */}
-        {isWeather ? (
-          <Pressable
-            onPress={onDismissWeather}
-            hitSlop={10}
-            accessibilityLabel={dismissLabel}
+        {!checked && subtitleText ? (
+          <Text
             style={[
-              styles.trailingCircle,
-              { backgroundColor: palette.backgroundSoft },
+              styles.itemSubtitle,
+              {
+                color: isDynamic ? palette.primary : palette.textMuted,
+                fontFamily: FONTS.regular,
+              },
+            ]}
+            numberOfLines={3}
+          >
+            {subtitleText}
+          </Text>
+        ) : null}
+
+        {isSmart && staleParkingLocation && !editOrderMode ? (
+          <Pressable
+            onPress={(e) => {
+              e.stopPropagation?.();
+              void openLocationInMaps(staleParkingLocation, lang);
+            }}
+            hitSlop={4}
+            style={({ pressed }) => [
+              styles.locChip,
+              {
+                backgroundColor: palette.primarySoft,
+                borderColor: palette.primarySoftStrong,
+                opacity: pressed ? 0.78 : 1,
+              },
             ]}
           >
-            <Ionicons name="close" size={15} color={palette.textMuted} />
+            <Ionicons name="location" size={12} color={palette.primary} />
+            <Text
+              style={[styles.locChipText, { color: palette.primary }]}
+              numberOfLines={1}
+            >
+              {formatLocationSummary(staleParkingLocation)} ·{' '}
+              {lang === 'en' ? 'Open map ↗' : 'Haritada aç ↗'}
+            </Text>
           </Pressable>
-        ) : editOrderMode ? (
-          <View style={styles.editControls}>
-            <Pressable
-              onPress={onMoveUp}
-              disabled={!canMoveUp}
-              style={[
-                styles.smallRoundBtn,
-                {
-                  backgroundColor: palette.backgroundSoft,
-                  opacity: canMoveUp ? 1 : 0.3,
-                },
-              ]}
-            >
-              <Ionicons name="chevron-up" size={15} color={palette.text} />
-            </Pressable>
-            <Pressable
-              onPress={onMoveDown}
-              disabled={!canMoveDown}
-              style={[
-                styles.smallRoundBtn,
-                {
-                  backgroundColor: palette.backgroundSoft,
-                  opacity: canMoveDown ? 1 : 0.3,
-                },
-              ]}
-            >
-              <Ionicons name="chevron-down" size={15} color={palette.text} />
-            </Pressable>
-            <Pressable
-              onPress={onEdit}
-              style={[
-                styles.smallRoundBtn,
-                { backgroundColor: palette.primarySoft },
-              ]}
-            >
-              <Ionicons name="pencil" size={13} color={palette.primary} />
-            </Pressable>
-            <Pressable
-              onPress={onRemove}
-              accessibilityLabel={`Remove ${item.title}`}
-              style={[
-                styles.smallRoundBtn,
-                { backgroundColor: palette.dangerSoft },
-              ]}
-            >
-              <Ionicons name="trash-outline" size={14} color={palette.danger} />
-            </Pressable>
+        ) : null}
+
+        {checked && entry?.locationStatus === 'capturing' ? (
+          <View style={styles.locStatusRow}>
+            <ActivityIndicator size="small" color={palette.primary} />
+            <Text style={[styles.locStatusText, { color: palette.primary }]}>
+              {lang === 'en' ? 'Saving parking GPS...' : 'Park konumu kaydediliyor...'}
+            </Text>
           </View>
-        ) : hasPhoto && entry?.photoUri ? (
+        ) : checked && entry?.location ? (
           <Pressable
-            onPress={onViewPhoto}
-            style={[styles.photoThumbBtn, { borderColor: palette.success }]}
+            onPress={(e) => {
+              e.stopPropagation?.();
+              void openLocationInMaps(entry.location!, lang);
+            }}
+            hitSlop={4}
+            style={({ pressed }) => [
+              styles.locChip,
+              {
+                backgroundColor: palette.primarySoft,
+                borderColor: palette.primarySoftStrong,
+                opacity: pressed ? 0.78 : 1,
+              },
+            ]}
           >
-            <Image source={{ uri: entry.photoUri }} style={styles.photoThumb} />
+            <Ionicons name="location" size={12} color={palette.primary} />
+            <Text
+              style={[styles.locChipText, { color: palette.primary }]}
+              numberOfLines={1}
+            >
+              {formatLocationSummary(entry.location)} ·{' '}
+              {lang === 'en' ? 'Open map ↗' : 'Haritada aç ↗'}
+            </Text>
           </Pressable>
-        ) : (
+        ) : checked &&
+          (entry?.locationStatus === 'denied' || entry?.locationStatus === 'error') ? (
           <Pressable
-            onPress={onOpenPhotoPicker}
-            hitSlop={8}
-            accessibilityLabel={addPhotoLabel}
-            style={[
-              styles.trailingCircle,
-              { backgroundColor: palette.backgroundSoft },
+            onPress={(e) => {
+              e.stopPropagation?.();
+              onRetryLocation?.();
+            }}
+            hitSlop={4}
+            style={({ pressed }) => [
+              styles.locChip,
+              {
+                backgroundColor: palette.warningSoft,
+                borderColor: palette.border,
+                opacity: pressed ? 0.8 : 1,
+              },
+            ]}
+          >
+            <Ionicons name="location-outline" size={12} color={palette.warning} />
+            <Text
+              style={[styles.locChipText, { color: palette.warning }]}
+              numberOfLines={1}
+            >
+              {entry.locationStatus === 'denied'
+                ? lang === 'en'
+                  ? 'Location permission needed · Retry'
+                  : 'Konum izni gerekli · Tekrar dene'
+                : lang === 'en'
+                  ? 'Could not get GPS · Retry'
+                  : 'Konum alınamadı · Tekrar dene'}
+            </Text>
+          </Pressable>
+        ) : null}
+
+        {supportsRem && !editOrderMode && onOpenReminder ? (
+          <Pressable
+            onPress={(e) => {
+              e.stopPropagation?.();
+              onOpenReminder();
+            }}
+            hitSlop={4}
+            style={({ pressed }) => [
+              styles.locChip,
+              {
+                backgroundColor: reminderBadge
+                  ? palette.primarySoft
+                  : palette.backgroundSoft,
+                borderColor: reminderBadge
+                  ? palette.primarySoftStrong
+                  : palette.border,
+                opacity: pressed ? 0.78 : 1,
+              },
             ]}
           >
             <Ionicons
-              name="camera-outline"
-              size={16}
-              color={item.isCritical ? palette.primary : palette.textMuted}
+              name={reminderBadge ? 'alarm' : 'alarm-outline'}
+              size={12}
+              color={reminderBadge ? palette.primary : palette.textSecondary}
             />
+            <Text
+              style={[
+                styles.locChipText,
+                {
+                  color: reminderBadge ? palette.primary : palette.textSecondary,
+                },
+              ]}
+              numberOfLines={1}
+            >
+              {reminderBadge ??
+                (lang === 'en' ? 'Set hourly reminder' : 'Saatlik hatırlatma kur')}
+            </Text>
           </Pressable>
-        )}
-      </Pressable>
-    </Animated.View>
+        ) : null}
+
+        {supportsCountdown && !editOrderMode && onOpenCountdown ? (
+          <Pressable
+            onPress={(e) => {
+              e.stopPropagation?.();
+              onOpenCountdown();
+            }}
+            hitSlop={4}
+            style={({ pressed }) => [
+              styles.locChip,
+              {
+                backgroundColor: hasRunningCountdown
+                  ? palette.warningSoft
+                  : palette.backgroundSoft,
+                borderColor: hasRunningCountdown
+                  ? palette.warning
+                  : palette.border,
+                opacity: pressed ? 0.78 : 1,
+              },
+            ]}
+          >
+            <Ionicons
+              name={hasRunningCountdown ? 'timer' : 'timer-outline'}
+              size={12}
+              color={hasRunningCountdown ? palette.warning : palette.textSecondary}
+            />
+            <Text
+              style={[
+                styles.locChipText,
+                {
+                  color: hasRunningCountdown
+                    ? palette.warning
+                    : palette.textSecondary,
+                  fontFamily: hasRunningCountdown
+                    ? FONTS.monoBold
+                    : FONTS.displaySemi,
+                },
+              ]}
+              numberOfLines={1}
+            >
+              {hasRunningCountdown
+                ? `${formatCountdownRemaining(remainingCountdownMs, lang)} ${
+                    lang === 'en' ? 'left' : 'kaldı'
+                  }`
+                : lang === 'en'
+                  ? 'Set timer'
+                  : 'Geri sayım kur'}
+            </Text>
+          </Pressable>
+        ) : null}
+
+        {supportsQuickMsg && !editOrderMode && onOpenQuickMessage ? (
+          <Pressable
+            onPress={(e) => {
+              e.stopPropagation?.();
+              onOpenQuickMessage();
+            }}
+            hitSlop={4}
+            style={({ pressed }) => [
+              styles.locChip,
+              {
+                backgroundColor: palette.primarySoft,
+                borderColor: palette.primarySoftStrong,
+                opacity: pressed ? 0.78 : 1,
+              },
+            ]}
+          >
+            <Ionicons
+              name="chatbubble-ellipses-outline"
+              size={12}
+              color={palette.primary}
+            />
+            <Text
+              style={[styles.locChipText, { color: palette.primary }]}
+              numberOfLines={1}
+            >
+              {lang === 'en' ? 'Send quick text' : 'Tek tık mesaj at'}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      {/* Right-aligned metadata, badges, photo proof & timestamps */}
+      {editOrderMode && !isDynamic ? (
+        <View style={styles.editControls}>
+          {onToggleCritical ? (
+            <Pressable
+              onPress={onToggleCritical}
+              accessibilityLabel={
+                item.isCritical
+                  ? `${item.title} kritik işaretini kaldır`
+                  : `${item.title} kritik yap`
+              }
+              style={[
+                styles.smallBtn,
+                {
+                  backgroundColor: item.isCritical
+                    ? palette.dangerSoft
+                    : palette.backgroundSoft,
+                  borderColor: item.isCritical ? palette.danger : palette.border,
+                },
+              ]}
+            >
+              <Ionicons
+                name={item.isCritical ? 'flash' : 'flash-outline'}
+                size={13}
+                color={item.isCritical ? palette.danger : palette.textMuted}
+              />
+            </Pressable>
+          ) : null}
+          <Pressable
+            onPress={onMoveUp}
+            disabled={!canMoveUp}
+            style={[
+              styles.smallBtn,
+              {
+                backgroundColor: palette.backgroundSoft,
+                borderColor: palette.border,
+                opacity: canMoveUp ? 1 : 0.3,
+              },
+            ]}
+          >
+            <Ionicons name="chevron-up" size={14} color={palette.text} />
+          </Pressable>
+          <Pressable
+            onPress={onMoveDown}
+            disabled={!canMoveDown}
+            style={[
+              styles.smallBtn,
+              {
+                backgroundColor: palette.backgroundSoft,
+                borderColor: palette.border,
+                opacity: canMoveDown ? 1 : 0.3,
+              },
+            ]}
+          >
+            <Ionicons name="chevron-down" size={14} color={palette.text} />
+          </Pressable>
+          <Pressable
+            onPress={onEdit}
+            style={[
+              styles.smallBtn,
+              { backgroundColor: palette.primarySoft, borderColor: palette.primarySoftStrong },
+            ]}
+          >
+            <Ionicons name="pencil" size={12} color={palette.primary} />
+          </Pressable>
+          <Pressable
+            onPress={onRemove}
+            accessibilityLabel={`Remove ${item.title}`}
+            style={[
+              styles.smallBtn,
+              { backgroundColor: palette.dangerSoft, borderColor: palette.dangerSoft },
+            ]}
+          >
+            <Ionicons name="trash-outline" size={13} color={palette.danger} />
+          </Pressable>
+        </View>
+      ) : (
+        <View style={styles.rightCluster}>
+          {!checked && item.isCritical ? (
+            <View
+              style={[
+                styles.microTag,
+                { backgroundColor: palette.dangerSoft },
+              ]}
+            >
+              <Text style={[styles.microTagText, { color: palette.danger }]}>
+                {criticalLabel.toLocaleUpperCase(lang === 'tr' ? 'tr-TR' : 'en-US')}
+              </Text>
+            </View>
+          ) : null}
+
+          {!checked && isDynamic ? (
+            <View
+              style={[
+                styles.microTag,
+                { backgroundColor: palette.primarySoftStrong },
+              ]}
+            >
+              <Text style={[styles.microTagText, { color: palette.primary }]}>
+                {smartTagLabel.toLocaleUpperCase(lang === 'tr' ? 'tr-TR' : 'en-US')}
+              </Text>
+            </View>
+          ) : null}
+
+          {!checked && capturesLoc ? (
+            <View
+              style={[
+                styles.microTag,
+                { backgroundColor: palette.primarySoftStrong },
+              ]}
+            >
+              <Text style={[styles.microTagText, { color: palette.primary }]}>
+                GPS
+              </Text>
+            </View>
+          ) : null}
+
+          {isDynamic && !checked ? (
+            <Pressable
+              onPress={onDismissWeather}
+              hitSlop={10}
+              accessibilityLabel={dismissLabel}
+              style={[
+                styles.iconMiniBtn,
+                { backgroundColor: palette.backgroundSoft },
+              ]}
+            >
+              <Ionicons name="close" size={14} color={palette.textMuted} />
+            </Pressable>
+          ) : hasPhoto && entry?.photoUri ? (
+            <Pressable
+              onPress={onViewPhoto}
+              style={[
+                styles.photoThumbBtn,
+                { borderColor: palette.borderStrong },
+              ]}
+            >
+              <Image source={{ uri: entry.photoUri }} style={styles.photoThumb} />
+            </Pressable>
+          ) : (
+            <Pressable
+              onPress={onOpenPhotoPicker}
+              hitSlop={8}
+              accessibilityLabel={addPhotoLabel}
+              style={styles.cameraBtn}
+            >
+              <Ionicons
+                name="camera-outline"
+                size={16}
+                color={
+                  checked
+                    ? palette.textMuted
+                    : item.isCritical
+                      ? palette.textSecondary
+                      : palette.textMuted
+                }
+              />
+            </Pressable>
+          )}
+
+          {checked && entry ? (
+            <Text style={[styles.checkedTime, { color: palette.success }]}>
+              {formatTimeHHMM(entry.checkedAt)}
+            </Text>
+          ) : null}
+        </View>
+      )}
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  itemCard: {
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 20,
     paddingVertical: 13,
-    paddingHorizontal: 13,
-    gap: 13,
+    paddingHorizontal: 14,
+    gap: 12,
   },
-  iconTile: {
-    width: 44,
-    height: 44,
-    borderRadius: 15,
+  checkbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 7,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   itemBody: {
     flex: 1,
-    gap: 3,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    gap: 2,
   },
   itemTitle: {
-    fontSize: 15,
-    lineHeight: 20,
+    fontSize: 14.5,
+    lineHeight: 19,
+    letterSpacing: -0.2,
   },
-  subRow: {
+  itemSubtitle: {
+    fontSize: 11.5,
+    lineHeight: 15,
+  },
+  locStatusRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    marginTop: 4,
   },
-  weatherPill: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: RADII.pill,
+  locStatusText: {
+    fontFamily: FONTS.medium,
+    fontSize: 11,
   },
-  weatherPillText: {
-    fontSize: 10.5,
-  },
-  itemSubtitle: {
-    flex: 1,
-    fontSize: 12.5,
-    lineHeight: 17,
-  },
-  checkedMetaLine: {
+  locChip: {
     flexDirection: 'row',
     alignItems: 'center',
+    alignSelf: 'flex-start',
     gap: 4,
+    marginTop: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 7,
+    borderWidth: 1,
+    maxWidth: '100%',
+  },
+  locChipText: {
+    fontFamily: FONTS.displaySemi,
+    fontSize: 11,
+    flexShrink: 1,
+  },
+  rightCluster: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 0,
+  },
+  microTag: {
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: 5,
+  },
+  microTagText: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 9,
+    letterSpacing: 0.5,
   },
   checkedTime: {
+    fontFamily: FONTS.mono,
     fontSize: 12,
     fontVariant: ['tabular-nums'],
+    minWidth: 38,
+    textAlign: 'right',
   },
-  trailingCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 12,
+  cameraBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconMiniBtn: {
+    width: 26,
+    height: 26,
+    borderRadius: 7,
     alignItems: 'center',
     justifyContent: 'center',
   },
   photoThumbBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    borderWidth: 2,
+    width: 28,
+    height: 28,
+    borderRadius: 6,
+    borderWidth: 1,
     overflow: 'hidden',
   },
   photoThumb: {
@@ -365,10 +692,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 4,
   },
-  smallRoundBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 9,
+  smallBtn: {
+    width: 27,
+    height: 27,
+    borderRadius: RADII.sm,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -3,6 +3,12 @@ export type ThemeMode = 'light' | 'dark' | 'system';
 export type NotificationTone = 'calm' | 'friendly' | 'troll';
 export type NotificationSoundId =
   | 'door-lock'
+  | 'stove-fire'
+  | 'cold-wind'
+  | 'car-beep'
+  | 'pill-shake'
+  | 'power-switch'
+  | 'timer-ding'
   | 'cat-meow'
   | 'keys-jingle'
   | 'door-knock'
@@ -44,9 +50,76 @@ export type ItemIconName =
   | 'bag-handle-outline'
   | 'trash-outline'
   | 'sparkles-outline'
-  | 'heart-outline';
+  | 'heart-outline'
+  | 'bulb-outline'
+  | 'car-outline'
+  | 'bus-outline'
+  | 'cube-outline'
+  | 'restaurant-outline'
+  | 'watch-outline'
+  | 'eye-outline'
+  | 'alarm-outline'
+  | 'fitness-outline'
+  | 'happy-outline'
+  | 'videocam-outline'
+  | 'shirt-outline'
+  | 'location-outline'
+  | 'bicycle-outline'
+  | 'cash-outline'
+  | 'chatbubble-ellipses-outline'
+  | 'mail-outline'
+  | 'leaf-outline'
+  | 'timer-outline'
+  | 'compass-outline';
 
-export type OptionalCategory = 'self-care' | 'pets-plants' | 'home-care' | 'bag-prep' | 'custom';
+export interface ItemCountdownTimer {
+  itemId: string;
+  label: string;
+  durationMinutes: number;
+  endsAt: string; // ISO timestamp
+}
+
+export interface QuickContactConfig {
+  name: string;
+  phone: string;
+}
+
+export interface SavedLocationProof {
+  latitude: number;
+  longitude: number;
+  label?: string;
+  capturedAt: string; // ISO timestamp
+  accuracyMeters?: number;
+}
+
+export type ItemReminderMode = 'interval' | 'daily';
+
+export interface ItemReminderConfig {
+  itemId: string;
+  enabled: boolean;
+  mode: ItemReminderMode;
+  /** Repeating hourly interval (e.g. 1, 2, 3, 4, 6, 8, 12 hours). */
+  intervalHours: number;
+  /** Daily scheduled times in "HH:MM" 24h format (e.g. ["09:00", "21:00"]). */
+  dailyTimes: string[];
+  /** Optional custom medication/vitamin label (e.g. "Vitamin D"). */
+  note?: string;
+}
+
+export type OptionalCategory =
+  | 'home-safety'
+  | 'home-care'
+  | 'bag-prep'
+  | 'self-care'
+  | 'personal-prep'
+  | 'transport'
+  | 'special-events'
+  | 'social-etiquette'
+  | 'travel-outdoors'
+  | 'pets-plants'
+  | 'night'
+  | 'sport-family'
+  | 'custom';
 
 export interface OptionalCatalogItem {
   id: string;
@@ -60,9 +133,30 @@ export interface OptionalCatalogItem {
   icon: ItemIconName;
   isCritical: boolean;
   isCustom?: boolean;
+  capturesLocation?: boolean;
+  supportsReminder?: boolean;
+  supportsCountdown?: boolean;
+  supportsQuickMessage?: boolean;
 }
 
-export type WeatherSuggestionKind = 'rain' | 'cold-evening' | 'wind' | 'sun';
+export type WeatherSuggestionKind =
+  | 'rain'
+  | 'cold-evening'
+  | 'wind'
+  | 'sun'
+  | 'temp-swing'
+  | 'freeze'
+  | 'storm'
+  | 'pollen';
+
+export type SmartAlertKind =
+  | 'battery-low'
+  | 'sunset-approaching'
+  | 'sunday-evening'
+  | 'month-end-bills'
+  | 'late-night'
+  | 'stale-parking'
+  | 'tomorrow-rain';
 
 export interface ChecklistItem {
   id: string;
@@ -77,6 +171,12 @@ export interface ChecklistItem {
   enabled: boolean;
   isWeatherSuggestion?: boolean;
   weatherKind?: WeatherSuggestionKind;
+  isSmartAlert?: boolean;
+  smartAlertKind?: SmartAlertKind;
+  capturesLocation?: boolean;
+  supportsReminder?: boolean;
+  supportsCountdown?: boolean;
+  supportsQuickMessage?: boolean;
 }
 
 export interface WeatherForecastSnapshot {
@@ -91,10 +191,21 @@ export interface WeatherForecastSnapshot {
   windSpeedMaxKmh: number;
   uvIndexMax: number;
   weatherCode: number;
+  sunsetIso?: string;
+  tomorrowPrecipProbabilityMax?: number;
+  tomorrowMinC?: number;
+  pollenLevel?: 'low' | 'moderate' | 'high';
+  airQualityIndex?: number;
   isSimulated?: boolean;
   /** True when no real position was available and the Istanbul default was used. */
   isFallbackLocation?: boolean;
   simulationKind?: WeatherSuggestionKind | null;
+}
+
+export interface SmartAlertsConfig {
+  enabled: boolean;
+  dismissedDateKey: string | null;
+  dismissedItemIds: string[];
 }
 
 export interface WeatherConfig {
@@ -147,6 +258,8 @@ export interface ActiveCheckEntry {
   itemId: string;
   checkedAt: string; // ISO timestamp
   photoUri?: string;
+  location?: SavedLocationProof;
+  locationStatus?: 'capturing' | 'saved' | 'denied' | 'error';
 }
 
 export interface CheckEvent {
@@ -160,6 +273,7 @@ export interface CheckEvent {
   isCritical: boolean;
   checkedAt: string; // ISO timestamp
   photoUri?: string;
+  location?: SavedLocationProof;
 }
 
 export interface MissedCheck {
@@ -233,9 +347,15 @@ export interface AppPersistedState {
   routines: RoutineReminder[];
   homeLocation: HomeLocationConfig;
   weather: WeatherConfig;
+  smartAlerts?: SmartAlertsConfig;
   widget: WidgetConfigState;
   trollReminders: TrollReminderConfig;
   customOptionalItems: OptionalCatalogItem[];
+  lastParkedLocation?: SavedLocationProof | null;
+  itemReminders?: Record<string, ItemReminderConfig>;
+  itemCountdowns?: Record<string, ItemCountdownTimer>;
+  quickContact?: QuickContactConfig;
+  criticalOverrides?: Record<string, boolean>;
 }
 
 export interface PeaceStats {

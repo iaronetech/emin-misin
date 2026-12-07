@@ -1,0 +1,308 @@
+import type {
+  CheckSession,
+  ItemCountdownTimer,
+  Language,
+  SavedLocationProof,
+} from '../types/models';
+import { getItemEmoji } from './wittyCopy.ts';
+
+// === 1. APPLIANCE / COOKING COUNTDOWN TIMER ===
+export const COUNTDOWN_MINUTE_PRESETS = [5, 10, 15, 30, 45, 60, 90, 120] as const;
+
+const COUNTDOWN_ITEM_IDS = new Set([
+  'stove-off',
+  'bed-stove',
+  'opt-appliances-off',
+  'opt-airfryer-toaster',
+  'opt-kettle-teapot',
+  'opt-wet-laundry',
+]);
+
+export function isCountdownSupportedItem(item: {
+  id: string;
+  supportsCountdown?: boolean;
+}): boolean {
+  return Boolean(item.supportsCountdown || COUNTDOWN_ITEM_IDS.has(item.id));
+}
+
+export function getRemainingCountdownMs(
+  timer: ItemCountdownTimer | undefined,
+  nowMs: number = Date.now()
+): number {
+  if (!timer) return 0;
+  const end = new Date(timer.endsAt).getTime();
+  if (!Number.isFinite(end)) return 0;
+  return Math.max(0, end - nowMs);
+}
+
+export function formatCountdownRemaining(ms: number, lang: Language): string {
+  if (ms <= 0) return lang === 'en' ? 'Done!' : 'Süre doldu!';
+  const totalSec = Math.ceil(ms / 1000);
+  const hours = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (hours > 0) {
+    return `${hours}:${pad(mins)}:${pad(secs)}`;
+  }
+  return `${pad(mins)}:${pad(secs)}`;
+}
+
+// === 2. QUICK "I LEFT / ARRIVED" CHECK-IN MESSAGE ===
+export const CHECK_IN_MESSAGE_ITEM_ID = 'opt-check-in-message';
+
+export function isQuickMessageItem(item: {
+  id: string;
+  supportsQuickMessage?: boolean;
+}): boolean {
+  return Boolean(
+    item.supportsQuickMessage ||
+      item.id === CHECK_IN_MESSAGE_ITEM_ID ||
+      item.id === 'visit-message' ||
+      item.id === 'opt-night-safe-return' ||
+      item.id === 'opt-birthday-anniversary' ||
+      item.id === 'smart-sunset-approaching'
+  );
+}
+
+export interface QuickMessageTemplate {
+  id: string;
+  label: string;
+  text: string;
+}
+
+export function getQuickMessageTemplates(
+  lang: Language,
+  contactName?: string
+): QuickMessageTemplate[] {
+  const greet = contactName?.trim() ? `${contactName.trim()}, ` : '';
+  if (lang === 'en') {
+    return [
+      {
+        id: 'left-safe',
+        label: '🚪 Left home',
+        text: `${greet}just headed out! Everything is locked and checked ✓`,
+      },
+      {
+        id: 'arrived-safe',
+        label: '✅ Arrived safely',
+        text: `${greet}made it here safely! No need to worry ✓`,
+      },
+      {
+        id: 'on-my-way',
+        label: '🚗 On my way',
+        text: `${greet}on my way now, see you soon!`,
+      },
+      {
+        id: 'checked-home',
+        label: '🔐 House sealed',
+        text: `${greet}door locked, stove off, keys in hand — heading out!`,
+      },
+    ];
+  }
+  return [
+    {
+      id: 'left-safe',
+      label: '🚪 Evden çıktım',
+      text: `${greet}evden çıktım! Kapı kilitli, her şey kontrol altında ✓`,
+    },
+    {
+      id: 'arrived-safe',
+      label: '✅ Güvenle vardım',
+      text: `${greet}güvenle vardım, aklın kalmasın ✓`,
+    },
+    {
+      id: 'on-my-way',
+      label: '🚗 Yoldayım',
+      text: `${greet}yola çıktım, birazdan oradayım!`,
+    },
+    {
+      id: 'checked-home',
+      label: '🔐 Ev mühürlü',
+      text: `${greet}kapı kilitli, ocak kapalı, anahtar cepte — çıkıyorum!`,
+    },
+  ];
+}
+
+/**
+ * Strips formatting from phone numbers and normalizes Turkish local 05XX numbers to 905XX for wa.me links.
+ */
+export function normalizePhoneForWhatsApp(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('00')) return digits.slice(2);
+  if (digits.length === 11 && digits.startsWith('05')) {
+    return `90${digits.slice(1)}`;
+  }
+  if (digits.length === 10 && digits.startsWith('5')) {
+    return `90${digits}`;
+  }
+  return digits;
+}
+
+export function buildWhatsAppUrl(phone: string, text: string): string {
+  const cleaned = normalizePhoneForWhatsApp(phone);
+  const encoded = encodeURIComponent(text);
+  return cleaned
+    ? `https://wa.me/${cleaned}?text=${encoded}`
+    : `https://wa.me/?text=${encoded}`;
+}
+
+export function buildSmsUrl(
+  phone: string,
+  text: string,
+  platform: 'ios' | 'android' | 'web' = 'web'
+): string {
+  const cleaned = phone.replace(/[^\d+]/g, '');
+  const sep = platform === 'ios' ? '&' : '?';
+  return `sms:${cleaned}${sep}body=${encodeURIComponent(text)}`;
+}
+
+// === 3. WORRY REPORT CARD ("KAYGI KARNESİ") ===
+export interface WorryLeaderboardEntry {
+  itemId: string;
+  title: string;
+  emoji: string;
+  count: number;
+}
+
+export interface WorryReportCard {
+  rankEmoji: string;
+  rankTitle: string;
+  rankSubtitle: string;
+  totalWorriesSilenced: number;
+  totalDepartures: number;
+  parkingSavesCount: number;
+  topWorry: WorryLeaderboardEntry | null;
+  topPhotoWorry: WorryLeaderboardEntry | null;
+  highlights: string[];
+}
+
+export function computeWorryReportCard(
+  sessions: CheckSession[],
+  lastParkedLocation: SavedLocationProof | null | undefined,
+  lang: Language
+): WorryReportCard {
+  const checkCounts = new Map<string, WorryLeaderboardEntry>();
+  const photoCounts = new Map<string, WorryLeaderboardEntry>();
+  let totalWorriesSilenced = 0;
+  let parkingSavesCount = 0;
+
+  for (const s of sessions) {
+    for (const ev of s.events) {
+      totalWorriesSilenced += 1;
+      const title = lang === 'en' && ev.titleEn ? ev.titleEn : ev.title;
+      const emoji = getItemEmoji(ev);
+      const prev = checkCounts.get(ev.itemId);
+      checkCounts.set(ev.itemId, {
+        itemId: ev.itemId,
+        title,
+        emoji,
+        count: (prev?.count ?? 0) + 1,
+      });
+
+      if (ev.photoUri) {
+        const pPrev = photoCounts.get(ev.itemId);
+        photoCounts.set(ev.itemId, {
+          itemId: ev.itemId,
+          title,
+          emoji,
+          count: (pPrev?.count ?? 0) + 1,
+        });
+      }
+
+      if (ev.location || ev.itemId === 'opt-car-parked-location') {
+        parkingSavesCount += 1;
+      }
+    }
+  }
+
+  if (parkingSavesCount === 0 && lastParkedLocation) {
+    parkingSavesCount = 1;
+  }
+
+  const topWorry =
+    Array.from(checkCounts.values()).sort((a, b) => b.count - a.count)[0] ?? null;
+  const topPhotoWorry =
+    Array.from(photoCounts.values()).sort((a, b) => b.count - a.count)[0] ?? null;
+
+  // Assign a witty persona rank
+  let rankEmoji = '🐣';
+  let rankTitle = lang === 'en' ? 'Rookie Worry Buster' : 'Şüphe Savar Çaylak';
+  let rankSubtitle =
+    lang === 'en'
+      ? 'Log your first departure to unlock your official worry title!'
+      : 'İlk çıkışını kaydet, resmi kaygı unvanın anında açılsın!';
+
+  if (totalWorriesSilenced >= 50) {
+    rankEmoji = '🏆';
+    rankTitle = lang === 'en' ? 'Zen Departure Grandmaster' : 'Huzur Şampiyonu';
+    rankSubtitle =
+      lang === 'en'
+        ? 'Your brain tried to panic — you brought receipts every time.'
+        : 'Beynin her “acaba?” dediğinde önüne saat damgalı delil koydun.';
+  } else if (topWorry?.itemId.includes('stove')) {
+    rankEmoji = '🔥';
+    rankTitle = lang === 'en' ? 'Stove Knob Detective' : 'Ocak Dedektifi';
+    rankSubtitle =
+      lang === 'en'
+        ? 'Firefighters have officially crossed your street off their list.'
+        : 'İtfaiye senin mahalleyi listeden çıkardı, gönlün rahat olsun.';
+  } else if (topWorry?.itemId.includes('door')) {
+    rankEmoji = '🔐';
+    rankTitle = lang === 'en' ? 'Door Handle Inspector' : 'Kapı Kolu Müfettişi';
+    rankSubtitle =
+      lang === 'en'
+        ? 'Zero elevator U-turns on your watch.'
+        : 'Asansörden geri dönme devrini resmen kapattın.';
+  } else if (totalWorriesSilenced >= 10) {
+    rankEmoji = '🛡️';
+    rankTitle = lang === 'en' ? 'Certified Calm Leaver' : 'Tescilli Rahat Çıkıcı';
+    rankSubtitle =
+      lang === 'en'
+        ? 'Turning everyday “wait, did I?” spirals into green checkmarks.'
+        : 'Günlük “acaba?” krizlerini tek tek yeşil tike çeviriyorsun.';
+  } else if (totalWorriesSilenced > 0) {
+    rankEmoji = '✨';
+    rankTitle = lang === 'en' ? 'Rising Worry Tamer' : 'Yükselen Kaygı Avcısı';
+    rankSubtitle =
+      lang === 'en'
+        ? 'First worries silenced — keep the streak rolling!'
+        : 'İlk kaygılar bertaraf edildi — seri güzel başladı!';
+  }
+
+  const highlights: string[] = [];
+  if (topWorry) {
+    highlights.push(
+      lang === 'en'
+        ? `${topWorry.emoji} Top conquered worry: ${topWorry.title} (${topWorry.count}×)`
+        : `${topWorry.emoji} En çok yendiğin kaygı: ${topWorry.title} (${topWorry.count} kez)`
+    );
+  }
+  if (topPhotoWorry) {
+    highlights.push(
+      lang === 'en'
+        ? `📸 Most photographed proof: ${topPhotoWorry.title} (${topPhotoWorry.count} photos)`
+        : `📸 En çok delil topladığın: ${topPhotoWorry.title} (${topPhotoWorry.count} foto)`
+    );
+  }
+  if (parkingSavesCount > 0) {
+    highlights.push(
+      lang === 'en'
+        ? `🅿️ Parking spot rescued ${parkingSavesCount} ${parkingSavesCount === 1 ? 'time' : 'times'}`
+        : `🅿️ Park yerini ${parkingSavesCount} kez garantiye aldın`
+    );
+  }
+
+  return {
+    rankEmoji,
+    rankTitle,
+    rankSubtitle,
+    totalWorriesSilenced,
+    totalDepartures: sessions.length,
+    parkingSavesCount,
+    topWorry,
+    topPhotoWorry,
+    highlights,
+  };
+}

@@ -263,14 +263,30 @@ export interface Translations {
     catAll: string;
     catDefaults: string;
     catSelfCare: string;
+    catPersonalPrep: string;
     catPetsPlants: string;
+    catHomeSafety: string;
     catHomeCare: string;
     catBagPrep: string;
+    catTransport: string;
+    catSocialEtiquette: string;
+    catTravelOutdoors: string;
+    catSpecialEvents: string;
+    catNight: string;
+    catSportFamily: string;
     catCustom: string;
     customInputPlaceholder: string;
     customAddBtn: string;
     customEmpty: string;
     customBadge: string;
+    criticalOn: string;
+    criticalOff: string;
+    searchPlaceholder: string;
+    searchResultsCount: (count: number) => string;
+    searchAllCategories: string;
+    searchClear: string;
+    searchEmptyTitle: (query: string) => string;
+    searchAddCustomBtn: (query: string) => string;
     doneBtn: string;
   };
   troll: {
@@ -299,7 +315,7 @@ export interface Translations {
 export const TRANSLATIONS: Record<Language, Translations> = {
   tr: {
     appName: 'Emin misin?',
-    appTagline: 'Evden çıkış kontrol asistanı',
+    appTagline: 'Kaygı giderici app',
     tabs: {
       home: 'Anasayfa',
       history: 'Geçmiş',
@@ -315,9 +331,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         'Her kontrol saat damgasıyla — istersen fotoğraf kanıtıyla — sadece kendi cihazında kaydedilir. Hesap yok, bulut yok.',
       step2NameLabel: 'Sana nasıl hitap edelim? (İsteğe bağlı)',
       step2NamePlaceholder: 'Örn. Ali, Deniz...',
-      step3Title: 'İlk günlük çıkış listeni seç',
+      step3Title: 'İlk günlük listeni seç',
       step3Body:
-        'Hazır maddelerden kullanmak istediklerini açık bırak. Sonradan istediğin zaman yeni madde ve senaryo ekleyebilirsin.',
+        'Hazır kaygılardan kullanmak istediklerini açık bırak. Sonradan istediğin zaman yeni kaygı ve senaryo ekleyebilirsin.',
       next: 'Devam et',
       back: 'Geri',
       skip: 'Atla',
@@ -329,29 +345,29 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       greetingNamed: (name) => `Merhaba ${name}, çıkmadan emin olalım`,
       greetingDefault: 'Çıkmadan önce son bir kontrol',
       subtitleCalm: 'Küçük bir kontrol, daha huzurlu bir gün.',
-      subtitleFriendly: 'Sonra sokakta "kapıyı kilitledim mi?" diye durmayalım.',
-      subtitleTroll: 'Bir anne sözü der ki: kapıya ocağa bakmadan fırlama yavrum!',
+      subtitleFriendly: 'Sonra asansörde “kapıyı kilitledim mi?” diye donup kalmayalım.',
+      subtitleTroll: 'Çilingir ve itfaiyeyle tanışmamak için 10 saniyelik hızlı kontrol!',
       progressLabel: (done, total) => `${done} / ${total} tamamlandı`,
       readyButton: 'Evet, hazırım!',
       readyHint: (remaining) =>
-        remaining === 1 ? '1 kontrol kaldı' : `${remaining} kontrol kaldı`,
-      addItem: 'Madde ekle',
+        remaining === 1 ? '1 kaygı kaldı' : `${remaining} kaygı kaldı`,
+      addItem: 'Kaygı ekle',
       manageScenarios: 'Senaryolar',
       addPhoto: 'Kanıt',
       photoAdded: 'Fotoğraf',
       criticalBadge: 'Kritik',
       peaceTitle: 'İçin rahat olsun.',
       peaceSubtitleCalm: (time, count) =>
-        `Saat ${time} itibarıyla ${count} kontrolün tamamını kaydettin. Güzel bir gün seni bekliyor.`,
+        `Saat ${time} itibarıyla ${count} kaygının tamamını kaydettin. Güzel bir gün seni bekliyor.`,
       peaceSubtitleFriendly: (time, count) =>
-        `Evet kardeşim, saat ${time}'de ${count} maddenin hepsini kontrol ettin. Geri dönmene gerek yok!`,
+        `Saat ${time}'de ${count} kaygıyı mühürledin. Asansörde geri dönme hakkın bugünlük iptal!`,
       peaceSubtitleTroll: (time, count) =>
-        `Aferin yavrum! Saat ${time}'de ${count} maddenin hepsine baktın — anne onayı tam, arkana bakmadan yürü!`,
+        `Aferin şampiyon! Saat ${time}'de ${count} kaygının hepsine baktın — beynin yolda sorgulasa bile delil burada!`,
       peaceQuote: '“Güzel günler, emin çıkanlarla başlar.”',
       startNewDeparture: 'Yeni çıkış başlat',
       viewHistory: 'Geçmişe bak',
       checkedAt: (time) => `${time}`,
-      emptyScenario: 'Bu senaryoda henüz aktif madde yok. Aşağıdan yeni bir madde ekle.',
+      emptyScenario: 'Bu senaryoda henüz aktif kaygı yok. Aşağıdan yeni bir kaygı ekle.',
       photoChoiceTitle: 'Fotoğraf kanıtı',
       photoChoiceBody: 'İçin tamamen rahat olsun diye anlık bir kanıt iliştirebilirsin.',
       takePhoto: 'Fotoğraf çek',
@@ -364,13 +380,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         'Fotoğraf kanıtı çekmek için cihaz ayarlarından kamera erişimine izin vermen gerekiyor.',
       editItem: 'Düzenle',
       checkAll: 'Kritik olmayanları onayla',
-      missingTitle: 'Eksik kontrol var',
-      missingBody: 'Şunları henüz işaretlemedin:',
-      missingBack: 'Listeye dön',
-      missingSave: 'Eksik olarak kaydet',
+      missingTitle: 'Bir saniye!',
+      missingBody: 'Bunlara bakmadan mı fırlıyorsun şampiyon?',
+      missingBack: 'Tamam, dönüp bakıyorum',
+      missingSave: 'Kaderime razıyım, kaydet',
       partialTitle: 'Eksikle kaydedildi.',
       partialBody: (time, done, missed) =>
-        `Saat ${time} itibarıyla ${done} madde işaretlendi. İşaretlenmeyenler: ${missed}`,
+        `Saat ${time} itibarıyla ${done} kaygı işaretlendi. İşaretlenmeyenler: ${missed}`,
       missedLabel: (missed) => `İşaretlenmedi: ${missed}`,
       photoFailedTitle: 'Fotoğraf kaydedilemedi',
       photoFailedBody: 'Fotoğraf saklanamadı. Lütfen tekrar dene.',
@@ -384,8 +400,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       badge: 'Her şey kontrol altında',
       title: 'Harika!',
       subtitleCalm: 'Emin adımlarla harika bir güne. Şüphe edersen geçmişin her zaman burada.',
-      subtitleFriendly: 'Hepsi tamam! Şimdi kafan rahat şekilde kapıdan çıkabilirsin.',
-      subtitleTroll: 'Anne onayı alındı! Listendeki her şey tamam; artık yolda "acaba?" demek yasak.',
+      subtitleFriendly: 'Hepsi kilitli, hepsi kapalı! Beynin 10 dakika sonra “acaba?” derse bu ekranı göster.',
+      subtitleTroll: 'Mühür basıldı! Çilingir ve itfaiye bugün sensiz kalıyor — arkana bakmadan yürü.',
       itemsConfirmed: (count) => `${count} kontrol saat damgasıyla kaydedildi`,
       cta: 'Yola çık!',
       footer: 'İyi bir gün seni bekliyor ♡',
@@ -398,9 +414,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       checksCount: (count) => `${count} kontrol`,
       allScenarios: 'Tümü',
       proofTag: 'Kanıtlı',
-      emptyTitle: 'Henüz kayıtlı çıkış yok',
+      emptyTitle: 'Henüz delil yok',
       emptyBody:
-        'Anasayfa’dan ilk çıkış kontrolünü tamamladığında tüm kayıtların saat damgasıyla burada görünecek.',
+        'İlk çıkışını kaydet; yolda “kapıyı kilitledim mi?” krizlerinde burası mahkeme kaydın olacak.',
       quote: 'Küçük kontroller, büyük özgürlükler.',
       completedAt: (time) => `Çıkış ${time}`,
     },
@@ -446,7 +462,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       recentProofsTitle: 'Son Fotoğraf Kanıtları',
       recentProofsDesc: 'Ocak, kapı ve kritik kontrollerin en güncel kanıtları.',
       noProofs:
-        'Henüz fotoğraf kanıtı eklemedin. Anasayfa’da herhangi bir maddenin kamera ikonuna dokunarak ekleyebilirsin.',
+        'Henüz fotoğraf kanıtı eklemedin. Anasayfa’da herhangi bir kaygının kamera ikonuna dokunarak ekleyebilirsin.',
       bannerDismiss: 'Tamam',
       notifDeniedTitle: 'Bildirim izni gerekli',
       notifDeniedBody:
@@ -476,15 +492,15 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       toneCalmShort: 'Sakin',
       toneCalmDesc: 'Yumuşak, minimal ve güven veren mesajlar.',
       toneFriendly: 'Samimi & Esprili',
-      toneFriendlyShort: 'Samimi',
-      toneFriendlyDesc: '“Evet kardeşim, kilitledin rahat ol!” tarzı sıcak mesajlar.',
-      toneTroll: 'Anne Sözü & Troll',
-      toneTrollShort: 'Anne Sözü 💅',
-      toneTrollDesc: '“Bir anne sözü der ki: yavrum üşüteceksin!” tarzı troll atasözlü dürtmeler.',
+      toneFriendlyShort: 'Esprili',
+      toneFriendlyDesc: 'Her kaygının altında ve bildirimlerde taze, günlük hayattan esprili mesajlar.',
+      toneTroll: 'Ekstra Esprili & Troll',
+      toneTrollShort: 'Troll Mod',
+      toneTrollDesc: '“Şemsiye al yoksa ıslak güvercin gibi dönersin” tarzı sivri ve komik dürtmeler.',
       soundSection: 'Bildirim Sesi (Dokun & Dinle)',
       soundSectionHint: 'Bir sese dokunduğunda anında önizler ve bildirimlerinde o sesi kullanır.',
       itemCheckSoundsLabel: 'Kontrol tiklerinde akıllı ses efekti',
-      itemCheckSoundsDesc: 'Kapıda kilit, anahtarda şıngırtı, evcil hayvanda kedi miyavı çalar.',
+      itemCheckSoundsDesc: 'Ocakta alev, soğukta rüzgar, arabada bip-bip, ilaçta şıkırtı, kapıda kilit çalar.',
       privacySection: 'Gizlilik & Fotoğraf Temizliği',
       photoRetentionLabel: 'Fotoğraf kanıtlarını saklama süresi',
       retention7: '7 gün',
@@ -506,15 +522,15 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       footerNote: 'Emin misin? v1.0 • Daha az endişe, daha fazla yaşam ♡',
     },
     modals: {
-      newItemTitle: 'Yeni kontrol maddesi',
-      editItemTitle: 'Maddeyi düzenle',
+      newItemTitle: 'Yeni kaygı',
+      editItemTitle: 'Kaygıyı düzenle',
       itemTitleLabel: 'Kontrol sorusu',
       itemTitlePlaceholder: 'Örn. Ütünün fişini çektin mi?',
       itemSubtitleLabel: 'Kısa motivasyon notu',
       itemSubtitlePlaceholder: 'Örn. Güvenli bir ev için son bakış.',
       itemPastLabel: 'Geçmiş kaydı metni',
       itemPastPlaceholder: 'Örn. Ütü fişi çekildi',
-      criticalToggle: 'Kritik madde (Fotoğraf kanıtı öner)',
+      criticalToggle: 'Kritik kaygı (Fotoğraf kanıtı öner)',
       criticalToggleDesc: 'Listede hızlı fotoğraf kanıtı kısayolu belirgin görünür.',
       iconLabel: 'İkon seç',
       save: 'Kaydet',
@@ -539,7 +555,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       cardTitle: 'Akıllı Hava Durumu Önerisi',
       cardSubtitle: 'Unutma, senin için düşünür (Open-Meteo)',
       cardDesc:
-        'Ev konumundaki günlük yağış, akşam serinliği, rüzgar ve güneşe göre çıkış listene otomatik akıllı maddeler ekler. API anahtarı gerekmez.',
+        'Ev konumundaki günlük yağış, akşam serinliği, rüzgar ve güneşe göre çıkış listene otomatik akıllı kaygılar ekler. API anahtarı gerekmez.',
       eveningTemp: (temp) => `Akşam ${temp}°C`,
       rainChance: (pct) => `Yağış %${pct}`,
       refreshBtn: 'Hava durumunu yenile',
@@ -579,32 +595,48 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       buttonLabel: 'Özelleştir',
       modalTitle: 'Listeyi Özelleştir',
       modalSubtitle: (scenarioName) =>
-        `"${scenarioName}" için varsayılan veya opsiyonel tüm maddeleri tek dokunuşla açıp kapatabilir, kendi maddeni ekleyebilirsin.`,
+        `"${scenarioName}" için varsayılan veya opsiyonel tüm kaygıları tek dokunuşla açıp kapatabilir, kendi kaygını ekleyebilirsin.`,
       activeCount: (count) => `${count} aktif`,
       catAll: 'Tümü',
       catDefaults: '📌 Varsayılanlar',
       catSelfCare: '💧 Sağlık & Bakım',
+      catPersonalPrep: '🌸 Kişisel Hazırlık',
       catPetsPlants: '🐾 Dostlar & Bitki',
+      catHomeSafety: '🔒 Ev Güvenliği',
       catHomeCare: '🏠 Ev Düzeni',
       catBagPrep: '🎒 Çanta',
+      catTransport: '🚗 Ulaşım',
+      catSocialEtiquette: '🌍 Şehir & Görgü',
+      catTravelOutdoors: '🏕️ Seyahat & Doğa',
+      catSpecialEvents: '🎉 Özel Günler',
+      catNight: '🌙 Gece',
+      catSportFamily: '🏋️ Spor & Aile',
       catCustom: '✨ Benimkiler',
-      customInputPlaceholder: 'Kendi opsiyonel kontrolünü yaz (örn. Lens suyu aldın mı?)',
+      customInputPlaceholder: 'Kendi opsiyonel kaygını yaz (örn. Lens suyu aldın mı?)',
       customAddBtn: 'Ekle & Aç',
-      customEmpty: 'Henüz kendi opsiyonel maddeni eklemedin. Yukarıdan hemen ekleyip istediğin gün açıp kapatabilirsin.',
-      customBadge: 'Senin madden',
+      customEmpty: 'Henüz kendi opsiyonel kaygını eklemedin. Yukarıdan hemen ekleyip istediğin gün açıp kapatabilirsin.',
+      customBadge: 'Senin kaygın',
+      criticalOn: 'KRİTİK',
+      criticalOff: 'Kritik yap',
+      searchPlaceholder: 'Kaygı ara (kombi, araba, kargo, alarm...)',
+      searchResultsCount: (count) => `${count} sonuç`,
+      searchAllCategories: 'Tüm kategorilerde aranıyor',
+      searchClear: 'Temizle',
+      searchEmptyTitle: (query) => `"${query}" için hazır kaygı bulunamadı.`,
+      searchAddCustomBtn: (query) => `"${query}" kaygısını özel olarak ekle & aç`,
       doneBtn: 'Tamam',
     },
     troll: {
-      cardTitle: 'Anne Sözü & Troll Bildirimleri',
-      cardSubtitle: 'Bugün girmediysen + hava durumuna göre dürter',
+      cardTitle: 'Esprili & Troll Bildirimler',
+      cardSubtitle: 'Bugün girmediysen + hava durumuna göre esprili dürter',
       cardDesc:
-        'O gün uygulamaya girip kontrol yapmadıysan ve dışarıda yağmur, soğuk ya da rüzgar varsa anne sözü veya troll atasözüyle bildirim atar. Kontrolünü yapınca yarına ertelenir.',
+        'O gün uygulamaya girip kontrol yapmadıysan ve dışarıda yağmur, soğuk ya da rüzgar varsa her seferinde farklı bir esprili bildirim atar. Kontrolünü yapınca yarına ertelenir.',
       statusCheckedToday: (time) => `Bugün kontrol yaptın ✓ Sonraki dürtme yarın ${time}`,
       statusWaitingToday: (time, weatherLabel) =>
         `Bugün henüz girmedin • ${time} (${weatherLabel})`,
-      statusTomorrow: (time) => `Sonraki anne radarı: Yarın ${time}`,
+      statusTomorrow: (time) => `Sonraki esprili dürtme: Yarın ${time}`,
       timeLabel: 'Dürtme saati',
-      testRandomBtn: 'Rastgele Anne Sözü / Troll At',
+      testRandomBtn: 'Rastgele Esprili Bildirim At',
       ctxRain: '🌧️ Yağmur',
       ctxCold: '🧥 Soğuk',
       ctxWind: '💨 Rüzgar',
@@ -621,7 +653,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
 
   en: {
     appName: 'Are You Sure?',
-    appTagline: 'Your calm departure checklist',
+    appTagline: 'Everyday worry reliever',
     tabs: {
       home: 'Home',
       history: 'History',
@@ -637,7 +669,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         'Every check is timestamped — with optional photo proof — stored strictly on your device. No account, no cloud.',
       step2NameLabel: 'What should we call you? (Optional)',
       step2NamePlaceholder: 'e.g. Alex, Sam...',
-      step3Title: 'Pick your daily departure checks',
+      step3Title: 'Pick your daily checks',
       step3Body:
         'Keep the items that matter to you enabled. You can customize items and add new scenarios anytime.',
       next: 'Continue',
@@ -651,13 +683,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       greetingNamed: (name) => `Hi ${name}, ready to head out?`,
       greetingDefault: 'One last check before you leave',
       subtitleCalm: 'A small check for a much calmer day.',
-      subtitleFriendly: 'So you never freeze halfway down the street wondering.',
-      subtitleTroll: 'As every mom says: check the locks before rushing out, sweetheart!',
+      subtitleFriendly: 'So you never freeze in the elevator wondering if you locked up.',
+      subtitleTroll: 'Ten seconds now keeps locksmiths and firefighters out of your day!',
       progressLabel: (done, total) => `${done} of ${total} checked`,
       readyButton: "Yes, I'm ready!",
       readyHint: (remaining) =>
-        remaining === 1 ? '1 check left' : `${remaining} checks left`,
-      addItem: 'Add item',
+        remaining === 1 ? '1 worry left' : `${remaining} worries left`,
+      addItem: 'Add worry',
       manageScenarios: 'Scenarios',
       addPhoto: 'Proof',
       photoAdded: 'Photo',
@@ -666,9 +698,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       peaceSubtitleCalm: (time, count) =>
         `You logged all ${count} checks at ${time}. Enjoy a calm day ahead.`,
       peaceSubtitleFriendly: (time, count) =>
-        `Relax — you checked all ${count} items at ${time}. No turning back needed!`,
+        `All ${count} items sealed at ${time}. Elevator U-turns are officially cancelled today!`,
       peaceSubtitleTroll: (time, count) =>
-        `Good job, sweetheart! All ${count} checks logged at ${time} — Mom approves, walk out proud!`,
+        `Nailed it! All ${count} checks logged at ${time} — if your brain panics later, show it the receipts!`,
       peaceQuote: '“Good days start with confident departures.”',
       startNewDeparture: 'Start new departure',
       viewHistory: 'View history',
@@ -686,10 +718,10 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         'Please enable camera access in device settings to capture optional photo proofs.',
       editItem: 'Edit',
       checkAll: 'Check non-critical',
-      missingTitle: 'Some checks are missing',
-      missingBody: 'You have not checked these yet:',
-      missingBack: 'Back to list',
-      missingSave: 'Save as incomplete',
+      missingTitle: 'Hold on!',
+      missingBody: 'Bolting out without checking these?',
+      missingBack: 'Fine, going back',
+      missingSave: 'Accept my fate, save anyway',
       partialTitle: 'Saved with gaps.',
       partialBody: (time, done, missed) =>
         `${done} checked as of ${time}. Not checked: ${missed}`,
@@ -706,8 +738,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       badge: 'Everything is under control',
       title: 'Awesome!',
       subtitleCalm: 'Step out with confidence. Your timestamped history is always right here.',
-      subtitleFriendly: 'All locked down! Head out and enjoy your day worry-free.',
-      subtitleTroll: 'Mom-approved! Everything on your list is checked — zero worrying allowed on the road.',
+      subtitleFriendly: 'All locked, all unplugged! If your brain whispers “wait...” in 10 minutes, show it this screen.',
+      subtitleTroll: 'Officially sealed! Locksmiths and drama stay home today — walk out proud.',
       itemsConfirmed: (count) => `${count} checks saved with timestamps`,
       cta: 'Head out!',
       footer: 'A great day is waiting for you ♡',
@@ -720,9 +752,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       checksCount: (count) => `${count} checks`,
       allScenarios: 'All',
       proofTag: 'Photo',
-      emptyTitle: 'No departures logged yet',
+      emptyTitle: 'No receipts yet',
       emptyBody:
-        'Complete your first checklist on Home and every timestamped check will appear right here.',
+        'Log your first departure; next time your brain panics about the door, this screen is your court evidence.',
       quote: 'Small checks, big freedom.',
       completedAt: (time) => `Left at ${time}`,
     },
@@ -799,14 +831,14 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       toneCalmDesc: 'Soft, minimal, and reassuring messages.',
       toneFriendly: 'Warm & Playful',
       toneFriendlyShort: 'Playful',
-      toneFriendlyDesc: 'Friendly, lighthearted nudges like “Relax, you nailed it!”.',
-      toneTroll: 'Mom Proverb & Troll',
-      toneTrollShort: 'Mom Mode 💅',
-      toneTrollDesc: 'Playful “As every mom says, you’ll catch a cold!” weather-aware proverbs.',
+      toneFriendlyDesc: 'Fresh everyday jokes under every checklist item and in your reminders.',
+      toneTroll: 'Extra Witty & Troll',
+      toneTrollShort: 'Troll Mode',
+      toneTrollDesc: 'Sharp, playful weather-aware nudges like “grab an umbrella or look like a soaked pigeon”.',
       soundSection: 'Notification Sound (Tap to Preview)',
       soundSectionHint: 'Tap any sound to preview it live and set it for your reminders.',
       itemCheckSoundsLabel: 'Smart item check sound effects',
-      itemCheckSoundsDesc: 'Plays lock click for doors, jingle for keys, meow for pets.',
+      itemCheckSoundsDesc: 'Plays stove fire, cold wind, car beep, pill shake, power click & lock sounds.',
       privacySection: 'Privacy & Photo Cleanup',
       photoRetentionLabel: 'Keep photo proofs for',
       retention7: '7 days',
@@ -906,27 +938,43 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       catAll: 'All',
       catDefaults: '📌 Defaults',
       catSelfCare: '💧 Self-Care',
+      catPersonalPrep: '🌸 Personal Prep',
       catPetsPlants: '🐾 Pets & Plants',
+      catHomeSafety: '🔒 Home Safety',
       catHomeCare: '🏠 Home Care',
       catBagPrep: '🎒 Bag & Prep',
+      catTransport: '🚗 Transit & Car',
+      catSocialEtiquette: '🌍 City & Etiquette',
+      catTravelOutdoors: '🏕️ Travel & Outdoors',
+      catSpecialEvents: '🎉 Special Days',
+      catNight: '🌙 Night',
+      catSportFamily: '🏋️ Gym & Family',
       catCustom: '✨ Mine',
       customInputPlaceholder: 'Add your own toggle (e.g. Did you pack contact solution?)',
       customAddBtn: 'Add & On',
       customEmpty: 'No custom toggles yet. Add one above so you can switch it on or off anytime.',
       customBadge: 'Yours',
+      criticalOn: 'CRITICAL',
+      criticalOff: 'Mark critical',
+      searchPlaceholder: 'Search items (heater, car, parcel, alarm...)',
+      searchResultsCount: (count) => `${count} ${count === 1 ? 'result' : 'results'}`,
+      searchAllCategories: 'Searching all categories',
+      searchClear: 'Clear',
+      searchEmptyTitle: (query) => `No ready-made item found for "${query}".`,
+      searchAddCustomBtn: (query) => `Add & enable "${query}" as custom item`,
       doneBtn: 'Done',
     },
     troll: {
-      cardTitle: 'Mom Proverbs & Troll Alerts',
-      cardSubtitle: 'Weather-aware nudges if you skip today',
+      cardTitle: 'Witty & Troll Alerts',
+      cardSubtitle: 'Weather-aware jokes if you skip today',
       cardDesc:
-        'If you have not checked in today and rain, chill, or wind hits outside, sends a playful mom-proverb nudge. Automatically shifts to tomorrow once you check in.',
+        'If you have not checked in today and rain, chill, or wind hits outside, sends a fresh rotating joke nudge. Shifts to tomorrow once you check in.',
       statusCheckedToday: (time) => `Checked in today ✓ Next nudge tomorrow at ${time}`,
       statusWaitingToday: (time, weatherLabel) =>
         `Not checked in yet • Today ${time} (${weatherLabel})`,
-      statusTomorrow: (time) => `Next mom radar: Tomorrow at ${time}`,
+      statusTomorrow: (time) => `Next witty nudge: Tomorrow at ${time}`,
       timeLabel: 'Nudge time',
-      testRandomBtn: 'Send Random Mom Proverb',
+      testRandomBtn: 'Send Random Witty Alert',
       ctxRain: '🌧️ Rain',
       ctxCold: '🧥 Cold',
       ctxWind: '💨 Wind',

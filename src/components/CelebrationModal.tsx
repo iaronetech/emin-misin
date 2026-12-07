@@ -39,90 +39,81 @@ export function CelebrationModal({
             cardShadow(palette),
             {
               backgroundColor: palette.surface,
-              borderColor: palette.border,
+              borderColor: palette.borderStrong,
             },
           ]}
         >
-          <View style={[styles.archHalo, { backgroundColor: palette.primarySoft }]}>
-            <BrandLogo size={76} />
+          {/* Signal emerald Bento top banner */}
+          <View style={[styles.topBand, { backgroundColor: palette.success }]}>
+            <View style={styles.bandRow}>
+              <View style={styles.badge}>
+                <Ionicons name="checkmark-circle" size={14} color="#FFFFFF" />
+                <Text style={styles.badgeText}>
+                  {t.celebration.badge.toUpperCase()}
+                </Text>
+              </View>
+              <BrandLogo size={36} />
+            </View>
+
+            <Text style={styles.title}>{t.celebration.title}</Text>
+            <Text style={styles.subtitle}>{subtitleText}</Text>
           </View>
 
-          <View style={[styles.badge, { backgroundColor: palette.successSoft }]}>
-            <Ionicons name="checkmark-circle" size={16} color={palette.success} />
-            <Text style={[styles.badgeText, { color: palette.success }]}>
-              {t.celebration.badge}
-            </Text>
-          </View>
-
-          <Text
-            style={[
-              styles.title,
-              { color: palette.primary, fontFamily: FONTS.display },
-            ]}
-          >
-            {t.celebration.title}
-          </Text>
-
-          <Text
-            style={[
-              styles.subtitle,
-              { color: palette.textSecondary, fontFamily: FONTS.regular },
-            ]}
-          >
-            {subtitleText}
-          </Text>
-
-          <View
-            style={[
-              styles.pill,
-              { backgroundColor: palette.surfaceMuted },
-            ]}
-          >
-            <Ionicons name="time-outline" size={16} color={palette.primary} />
-            <Text
+          <View style={styles.body}>
+            <View
               style={[
-                styles.pillText,
-                { color: palette.text, fontFamily: FONTS.semibold },
+                styles.metricBox,
+                {
+                  backgroundColor: palette.backgroundSoft,
+                  borderColor: palette.border,
+                },
               ]}
             >
-              {t.celebration.itemsConfirmed(checkedCount)}
-            </Text>
-          </View>
+              <Ionicons name="time-outline" size={16} color={palette.primary} />
+              <Text
+                style={[
+                  styles.pillText,
+                  { color: palette.text, fontFamily: FONTS.mono },
+                ]}
+              >
+                {t.celebration.itemsConfirmed(checkedCount)}
+              </Text>
+            </View>
 
-          <Pressable
-            onPress={onClose}
-            style={({ pressed }) => [
-              styles.cta,
-              cardShadow(palette),
-              {
-                backgroundColor: palette.primary,
-                opacity: pressed ? 0.9 : 1,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.ctaText,
-                { color: palette.textOnPrimary, fontFamily: FONTS.bold },
+            <Pressable
+              onPress={onClose}
+              style={({ pressed }) => [
+                styles.cta,
+                {
+                  backgroundColor: palette.primary,
+                  opacity: pressed ? 0.9 : 1,
+                },
               ]}
             >
-              {t.celebration.cta}
-            </Text>
-            <Ionicons
-              name="arrow-forward"
-              size={18}
-              color={palette.textOnPrimary}
-            />
-          </Pressable>
+              <Text
+                style={[
+                  styles.ctaText,
+                  { color: palette.textOnPrimary, fontFamily: FONTS.display },
+                ]}
+              >
+                {t.celebration.cta}
+              </Text>
+              <Ionicons
+                name="arrow-forward"
+                size={18}
+                color={palette.textOnPrimary}
+              />
+            </Pressable>
 
-          <Text
-            style={[
-              styles.footer,
-              { color: palette.textMuted, fontFamily: FONTS.display },
-            ]}
-          >
-            {t.celebration.footer}
-          </Text>
+            <Text
+              style={[
+                styles.footer,
+                { color: palette.textMuted, fontFamily: FONTS.medium },
+              ]}
+            >
+              {t.celebration.footer}
+            </Text>
+          </View>
         </View>
       </View>
     </Modal>
@@ -132,82 +123,88 @@ export function CelebrationModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(6, 22, 20, 0.56)',
+    backgroundColor: 'rgba(15, 23, 42, 0.56)',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 22,
+    padding: 20,
   },
   card: {
     width: '100%',
     maxWidth: 380,
     borderRadius: RADII.xl,
-    borderWidth: 1,
-    padding: 28,
-    alignItems: 'center',
+    borderWidth: 1.5,
+    overflow: 'hidden',
   },
-  archHalo: {
-    width: 118,
-    height: 118,
-    borderRadius: 59,
+  topBand: {
+    padding: 22,
+    gap: 8,
+  },
+  bandRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 18,
+    justifyContent: 'space-between',
+    marginBottom: 4,
   },
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: RADII.pill,
-    marginBottom: 12,
+    gap: 5,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 6,
   },
   badgeText: {
-    fontSize: 12.5,
-    fontWeight: '700',
+    color: '#FFFFFF',
+    fontFamily: FONTS.monoBold,
+    fontSize: 10,
+    letterSpacing: 0.7,
   },
   title: {
-    fontSize: 34,
-    fontWeight: '700',
-    fontStyle: 'italic',
-    marginBottom: 10,
-    textAlign: 'center',
+    color: '#FFFFFF',
+    fontFamily: FONTS.display,
+    fontSize: 25,
+    letterSpacing: -0.6,
   },
   subtitle: {
-    fontSize: 15,
-    lineHeight: 22,
-    textAlign: 'center',
-    marginBottom: 18,
-  },
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: RADII.md,
-    borderWidth: 1,
-    marginBottom: 22,
-  },
-  pillText: {
+    color: 'rgba(255,255,255,0.9)',
+    fontFamily: FONTS.regular,
     fontSize: 13.5,
-    fontWeight: '600',
+    lineHeight: 19,
   },
-  cta: {
+  body: {
+    padding: 20,
+    gap: 14,
+    alignItems: 'center',
+  },
+  metricBox: {
     width: '100%',
-    height: 52,
-    borderRadius: RADII.pill,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    marginBottom: 14,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    borderRadius: RADII.md,
+    borderWidth: 1.5,
+  },
+  pillText: {
+    fontSize: 12.5,
+  },
+  cta: {
+    width: '100%',
+    height: 48,
+    borderRadius: RADII.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
   },
   ctaText: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontSize: 15,
   },
   footer: {
-    fontSize: 13,
+    fontSize: 12,
+    textAlign: 'center',
   },
 });

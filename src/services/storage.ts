@@ -1,6 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Localization from 'expo-localization';
-import { createInitialState } from '../domain/defaults';
+import { createInitialState, DEFAULT_SCENARIOS } from '../domain/defaults';
+import { MEDICATION_ITEM_ID } from '../domain/itemReminderLogic';
+import { PROMOTED_CRITICAL_V5_IDS } from '../domain/optionalCatalog';
+import { PARKING_ITEM_ID } from '../domain/parkingLocationLogic';
 import type { PendingGeofenceEvent } from '../domain/logic';
 import type { AppPersistedState, Language } from '../types/models';
 import { createProofUriResolver } from './photoStorage';
@@ -43,8 +46,115 @@ export async function loadAppState(): Promise<LoadResult> {
 
   try {
     const parsed = JSON.parse(raw) as Partial<AppPersistedState>;
+    const prevVersion = parsed.version ?? 1;
+    let scenarios =
+      Array.isArray(parsed.scenarios) && parsed.scenarios.length > 0
+        ? parsed.scenarios
+        : fallback.scenarios;
+
+    // One-time v2 migration: add the auto-GPS parking check to daily-departure
+    if (prevVersion < 2) {
+      const defaultParkingItem = DEFAULT_SCENARIOS[0]?.items.find(
+        (it) => it.id === PARKING_ITEM_ID
+      );
+      if (defaultParkingItem) {
+        scenarios = scenarios.map((sc) =>
+          sc.id === 'daily-departure' &&
+          !sc.items.some((it) => it.id === PARKING_ITEM_ID)
+            ? { ...sc, items: [...sc.items, defaultParkingItem] }
+            : sc
+        );
+      }
+    }
+
+    // One-time v3 migration: add the hourly-reminder medication check to daily-departure
+    if (prevVersion < 3) {
+      const defaultMedItem = DEFAULT_SCENARIOS[0]?.items.find(
+        (it) => it.id === MEDICATION_ITEM_ID
+      );
+      if (defaultMedItem) {
+        scenarios = scenarios.map((sc) => {
+          if (sc.id !== 'daily-departure') return sc;
+          const existing = sc.items.find((it) => it.id === MEDICATION_ITEM_ID);
+          if (existing) {
+            return {
+              ...sc,
+              items: sc.items.map((it) =>
+                it.id === MEDICATION_ITEM_ID
+                  ? {
+                      ...it,
+                      title: defaultMedItem.title,
+                      titleEn: defaultMedItem.titleEn,
+                      supportsReminder: true,
+                    }
+                  : it
+              ),
+            };
+          }
+          return { ...sc, items: [...sc.items, defaultMedItem] };
+        });
+      }
+    }
+
+    // One-time v4 migration: append new cross-cultural built-in scenarios & enable stove countdown
+    if (prevVersion < 4) {
+      const existingIds = new Set(scenarios.map((s) => s.id));
+      const newBuiltIns = DEFAULT_SCENARIOS.filter(
+        (sc) => sc.isBuiltIn && !existingIds.has(sc.id)
+      );
+      scenarios = [
+        ...scenarios.map((sc) => ({
+          ...sc,
+          items: sc.items.map((it) =>
+            it.id === 'stove-off' || it.id === 'bed-stove'
+              ? { ...it, supportsCountdown: true }
+              : it
+          ),
+        })),
+        ...newBuiltIns,
+      ];
+    }
+
+    // One-time v5 migration: promote key everyday & safety checks to critical
+    if (prevVersion < 5) {
+      const promotedSet = new Set(PROMOTED_CRITICAL_V5_IDS);
+      scenarios = scenarios.map((sc) => ({
+        ...sc,
+        items: sc.items.map((it) =>
+          promotedSet.has(it.id) ? { ...it, isCritical: true } : it
+        ),
+      }));
+    }
+
+    // One-time v6 migration: rename default "Günlük Çıkış" scenario to "Günlük"
+    if (prevVersion < 6) {
+      scenarios = scenarios.map((sc) =>
+        sc.id === 'daily-departure'
+          ? {
+              ...sc,
+              name: sc.name === 'Günlük Çıkış' ? 'Günlük' : sc.name,
+              nameEn:
+                !sc.nameEn || sc.nameEn === 'Daily Departure'
+                  ? 'Daily'
+                  : sc.nameEn,
+            }
+          : sc
+      );
+    }
+
+    // One-time v7 migration: append 5 new life & special-day built-in scenarios
+    if (prevVersion < 7) {
+      const existingIds = new Set(scenarios.map((s) => s.id));
+      const newBuiltIns = DEFAULT_SCENARIOS.filter(
+        (sc) => sc.isBuiltIn && !existingIds.has(sc.id)
+      );
+      if (newBuiltIns.length > 0) {
+        scenarios = [...scenarios, ...newBuiltIns];
+      }
+    }
+
     const merged: AppPersistedState = {
-      version: 1,
+      version: 7,
       preferences: {
         ...fallback.preferences,
         ...(parsed.preferences ?? {}),
@@ -53,10 +163,7 @@ export async function loadAppState(): Promise<LoadResult> {
             ? parsed.preferences.language
             : detectedLang,
       },
-      scenarios:
-        Array.isArray(parsed.scenarios) && parsed.scenarios.length > 0
-          ? parsed.scenarios
-          : fallback.scenarios,
+      scenarios,
       active: {
         ...fallback.active,
         ...(parsed.active ?? {}),
@@ -75,6 +182,13 @@ export async function loadAppState(): Promise<LoadResult> {
           ? parsed.weather.dismissedItemIds
           : [],
       },
+      smartAlerts: {
+        enabled: parsed.smartAlerts?.enabled ?? true,
+        dismissedDateKey: parsed.smartAlerts?.dismissedDateKey ?? null,
+        dismissedItemIds: Array.isArray(parsed.smartAlerts?.dismissedItemIds)
+          ? parsed.smartAlerts.dismissedItemIds
+          : [],
+      },
       widget: {
         ...fallback.widget,
         ...(parsed.widget ?? {}),
@@ -86,6 +200,26 @@ export async function loadAppState(): Promise<LoadResult> {
       customOptionalItems: Array.isArray(parsed.customOptionalItems)
         ? parsed.customOptionalItems
         : [],
+      lastParkedLocation: parsed.lastParkedLocation ?? null,
+      itemReminders:
+        parsed.itemReminders && typeof parsed.itemReminders === 'object'
+          ? parsed.itemReminders
+          : {},
+      itemCountdowns:
+        parsed.itemCountdowns && typeof parsed.itemCountdowns === 'object'
+          ? parsed.itemCountdowns
+          : {},
+      quickContact:
+        parsed.quickContact && typeof parsed.quickContact === 'object'
+          ? {
+              name: parsed.quickContact.name ?? '',
+              phone: parsed.quickContact.phone ?? '',
+            }
+          : { name: '', phone: '' },
+      criticalOverrides:
+        parsed.criticalOverrides && typeof parsed.criticalOverrides === 'object'
+          ? parsed.criticalOverrides
+          : {},
     };
 
     // Ensure active scenario still exists

@@ -118,21 +118,21 @@ export function WidgetPreviewCard() {
           >
             <Defs>
               <LinearGradient id="lockGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <Stop offset="0%" stopColor="#081614" />
-                <Stop offset="55%" stopColor="#0F2E28" />
-                <Stop offset="100%" stopColor="#0A1E1C" />
+                <Stop offset="0%" stopColor="#0B1120" />
+                <Stop offset="55%" stopColor="#162344" />
+                <Stop offset="100%" stopColor="#0F172A" />
               </LinearGradient>
             </Defs>
             <Rect x="0" y="0" width="360" height="190" fill="url(#lockGrad)" />
-            <Circle cx="180" cy="40" r="85" fill="rgba(52, 211, 153, 0.1)" />
-            <Circle cx="320" cy="170" r="70" fill="rgba(167, 243, 208, 0.06)" />
+            <Circle cx="180" cy="40" r="85" fill="rgba(59, 130, 246, 0.14)" />
+            <Circle cx="320" cy="170" r="70" fill="rgba(16, 185, 129, 0.08)" />
           </Svg>
           {/* Inline Lock Screen Widget above the clock */}
           <View style={styles.lockInlinePill}>
             <Ionicons
               name={isChecked ? 'checkmark-circle' : 'shield-outline'}
               size={13}
-              color="#A5F3DC"
+              color="#93C5FD"
             />
             <Text style={styles.lockInlineText}>
               {widgetSnapshot.lockScreenCompact}
@@ -147,7 +147,7 @@ export function WidgetPreviewCard() {
               <Ionicons
                 name={isChecked ? 'checkmark-circle' : 'lock-closed-outline'}
                 size={16}
-                color={isChecked ? '#6EE7B7' : '#D5ECE7'}
+                color={isChecked ? '#34D399' : '#CBD5E1'}
               />
               <Text style={styles.lockCircularCount}>
                 {widgetSnapshot.checkedCount}/{widgetSnapshot.totalCount}
@@ -159,7 +159,7 @@ export function WidgetPreviewCard() {
                 <Ionicons
                   name={isChecked ? 'checkmark-circle' : 'shield-checkmark-outline'}
                   size={13}
-                  color={isChecked ? '#6EE7B7' : '#B7DED7'}
+                  color={isChecked ? '#34D399' : '#93C5FD'}
                 />
                 <Text style={styles.lockRectTitle}>
                   {widgetSnapshot.appName}
@@ -249,7 +249,7 @@ export function WidgetPreviewCard() {
               <Text
                 style={[
                   styles.smallWidgetBrand,
-                  { color: isChecked ? '#CBEFE6' : palette.primary },
+                  { color: isChecked ? '#DBEAFE' : palette.primary },
                 ]}
               >
                 {widgetSnapshot.appName}
@@ -267,7 +267,7 @@ export function WidgetPreviewCard() {
               <Text
                 style={[
                   styles.smallWidgetFoot,
-                  { color: isChecked ? '#DFF6F0' : palette.textSecondary },
+                  { color: isChecked ? '#EFF6FF' : palette.textSecondary },
                 ]}
                 numberOfLines={2}
               >

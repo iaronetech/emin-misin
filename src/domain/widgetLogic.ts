@@ -57,7 +57,7 @@ export function buildWidgetSnapshot({
 
     if (missedCount) {
       const en = language === 'en';
-      const left = en ? `${missedCount} not checked` : `${missedCount} madde işaretlenmedi`;
+      const left = en ? `${missedCount} not checked` : `${missedCount} kaygı işaretlenmedi`;
       return {
         status: 'in_progress',
         appName,

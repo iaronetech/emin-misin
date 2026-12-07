@@ -192,15 +192,17 @@ export function evaluateGeofenceExit(
 export function buildGeofenceNotificationCopy(
   decision: GeofenceExitDecision,
   language: Language,
-  tone: NotificationTone
+  tone: NotificationTone,
+  seed: number = Date.now()
 ): { title: string; body: string } {
   const appTitle = language === 'en' ? 'Are You Sure?' : 'Emin misin?';
+  const pick = <T,>(arr: T[]): T => arr[Math.abs(seed) % arr.length];
 
   if (decision.kind === 'partial' && decision.lastSession) {
     const missed = formatMissedTitles(decision.lastSession, language);
     return language === 'en'
-      ? { title: `${appTitle} Some checks are missing`, body: `Not checked: ${missed}` }
-      : { title: `${appTitle} Eksik kontrol var`, body: `İşaretlenmedi: ${missed}` };
+      ? { title: `${appTitle} Hold up, you skipped something 👀`, body: `Not checked: ${missed}` }
+      : { title: `${appTitle} Bir saniye şampiyon 👀`, body: `İşaretlenmedi: ${missed}` };
   }
 
   if (decision.kind === 'reassure' && decision.lastSession) {
@@ -211,13 +213,21 @@ export function buildGeofenceNotificationCopy(
       if (tone === 'troll') {
         return {
           title: `Mom approves! ✓`,
-          body: `Look at you checking all ${count} items at ${timeStr}. Go shine — no turning back allowed!`,
+          body: pick([
+            `Look at you checking all ${count} items at ${timeStr}. Elevator U-turns are officially cancelled!`,
+            `All ${count} checks done at ${timeStr}. If your brain panics in 10 minutes, tell it to hush.`,
+            `Logged ${count} checks at ${timeStr}. Locksmiths and firefighters get the day off!`,
+          ]),
         };
       }
       if (tone === 'friendly') {
         return {
           title: `Relax, you nailed it! ✓`,
-          body: `Yes friend — you checked all ${count} items at ${timeStr}. Don't even think about turning back!`,
+          body: pick([
+            `Yes friend — you checked all ${count} items at ${timeStr}. Don't even think about turning back!`,
+            `All ${count} checks sealed at ${timeStr}. Your brain has zero reason to panic today!`,
+            `Done and dusted: ${count} checks at ${timeStr}. Walk away like an action hero.`,
+          ]),
         };
       }
       return {
@@ -229,13 +239,21 @@ export function buildGeofenceNotificationCopy(
     if (tone === 'troll') {
       return {
         title: `Anne onaylı çıkış ✓`,
-        body: `Aferin yavrum, saat ${timeStr}'de ${count} kontrolün hepsini yapmışsın. Gönül rahatlığıyla yürü!`,
+        body: pick([
+          `Aferin yavrum, saat ${timeStr}'de ${count} kontrolün hepsini yapmışsın. Asansörden geri dönmek bugün yasak!`,
+          `Saat ${timeStr}'de ${count} kaygıya tek tek baktın. Beynin 10 dakika sonra "ya açıksa?" derse inanma!`,
+          `${count} kontrol ${timeStr}'de mühürlendi. Çilingir ve itfaiye bugün sensiz kalıyor, yürü!`,
+        ]),
       };
     }
     if (tone === 'friendly') {
       return {
         title: `İçin rahat olsun kardeşim ✓`,
-        body: `Evet, saat ${timeStr} itibarıyla ${count} kontrolün hepsini yaptın. Arkana bile bakma!`,
+        body: pick([
+          `Evet, saat ${timeStr} itibarıyla ${count} kontrolün hepsini yaptın. Arkana bile bakma!`,
+          `Saat ${timeStr}'de ${count} kaygının tamamı onaylandı. İki durak sonra durup boşluğa dalmana gerek yok!`,
+          `${count} kontrol saat ${timeStr}'de kayıtta. Kafa rahat, gün senin!`,
+        ]),
       };
     }
     return {
@@ -248,13 +266,21 @@ export function buildGeofenceNotificationCopy(
     if (tone === 'troll') {
       return {
         title: `As every mom says… 👀`,
-        body: `You left home without checking a single thing! Did you lock the door or is the stove still gossiping with the kettle?`,
+        body: pick([
+          `You left home without checking a single thing! Did you lock the door or is the stove still gossiping with the kettle?`,
+          `Zero checks before bolting! Hope you didn't just invite the whole neighborhood over.`,
+          `You walked out with 0 checks — future-you is already sweating at the bus stop.`,
+        ]),
       };
     }
     if (tone === 'friendly') {
       return {
         title: `Hold on — Are You Sure? 👀`,
-        body: `You just left home without logging a check. Door locked, stove off, keys in pocket?`,
+        body: pick([
+          `You just left home without logging a check. Door locked, stove off, keys in pocket?`,
+          `Left without tapping a single check! Walking back from the corner does not count as cardio.`,
+          `Quick brain check: door locked, AC off, wallet actually in your pocket?`,
+        ]),
       };
     }
     return {
@@ -266,13 +292,21 @@ export function buildGeofenceNotificationCopy(
   if (tone === 'troll') {
     return {
       title: `Bir anne sözü der ki… 👀`,
-      body: `Yavrum hiçbir şeye bakmadan fırladın! Kapı kilitli mi, ocağın altı kapalı mı? 2 durak sonra geri yürüme!`,
+      body: pick([
+        `Yavrum hiçbir şeye bakmadan fırladın! Kapı kilitli mi, ocağın altı kapalı mı? 2 durak sonra geri yürüme!`,
+        `Sıfır kontrolle evden çıktın şampiyon! İtfaiyeyi sadece belgesellerde görelim, bir göz at!`,
+        `Tek tik bile atmadan uzaklaştın — 10 dakika sonra beynin sorguya çekmeden kontrol et!`,
+      ]),
     };
   }
   if (tone === 'friendly') {
     return {
       title: `Dur bir saniye — Emin misin? 👀`,
-      body: `Evden çıktın ama kontrol kaydı yok! Kapı, ocak, anahtar tamam mı?`,
+      body: pick([
+        `Evden çıktın ama kontrol kaydı yok! Kapı, ocak, anahtar tamam mı?`,
+        `Hiçbir şeye bakmadan fırladın — köşeden geri dönmek kardiyo sayılmaz!`,
+        `Evden uzaklaştın: klima boş odaya çalışmıyor değil mi, kapı çift kilit mi?`,
+      ]),
     };
   }
   return {

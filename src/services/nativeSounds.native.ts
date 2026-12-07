@@ -3,6 +3,12 @@ import type { NotificationSoundId } from '../types/models';
 
 const SOURCES: Partial<Record<NotificationSoundId, number>> = {
   'door-lock': require('../../assets/sounds/door_lock.wav'),
+  'stove-fire': require('../../assets/sounds/stove_fire.wav'),
+  'cold-wind': require('../../assets/sounds/cold_wind.wav'),
+  'car-beep': require('../../assets/sounds/car_beep.wav'),
+  'pill-shake': require('../../assets/sounds/pill_shake.wav'),
+  'power-switch': require('../../assets/sounds/power_switch.wav'),
+  'timer-ding': require('../../assets/sounds/timer_ding.wav'),
   'cat-meow': require('../../assets/sounds/cat_meow.wav'),
   'keys-jingle': require('../../assets/sounds/keys_jingle.wav'),
   'door-knock': require('../../assets/sounds/door_knock.wav'),
