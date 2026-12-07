@@ -1,0 +1,12 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "大丈夫かな？",
+    "NSCameraUsageDescription": "お出かけ前に玄関の鍵やコンロの安心写真メモを撮影するためにカメラを使用します。",
+    "NSPhotoLibraryUsageDescription": "チェック記録に任意の写真メモを添付するためにフォトライブラリを使用します。",
+    "NSLocationWhenInUseUsageDescription": "駐車場所の自動記録、自宅エリアの設定、現在地の天気取得のために位置情報を使用します。",
+    "NSLocationAlwaysAndWhenInUseUsageDescription": "外出時のチェック通知や帰宅時のリスト自動リセットのためにバックグラウンド位置情報を使用します。"
+  },
+  "android": {
+    "app_name": "大丈夫かな？"
+  }
+}

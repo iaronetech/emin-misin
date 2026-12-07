@@ -30,6 +30,11 @@ import {
   isWeatherCacheFresh,
 } from '../domain/weatherLogic';
 import { deriveSmartContextAlerts } from '../domain/smartContextLogic';
+import {
+  parseAppBackup,
+  serializeAppBackup,
+  type BackupParseResult,
+} from '../domain/backupLogic';
 import { buildWidgetSnapshot } from '../domain/widgetLogic';
 import {
   applyItemCriticalToScenarios,
@@ -45,7 +50,9 @@ import {
   resolveSmartSoundForWeatherContext,
 } from '../domain/soundCatalog';
 import { playNotificationSound } from '../services/soundPlayer';
-import { TRANSLATIONS, type Translations } from '../i18n/translations';
+import { getExtraLocaleCopy } from '../i18n/extraLocaleCopy';
+import { getLocalePack, TRANSLATIONS } from '../i18n/localeRegistry';
+import type { Translations } from '../i18n/translations';
 import {
   captureCurrentHomeCoordinates,
   isHomeGeofencingActive,
@@ -104,6 +111,7 @@ import type {
   RoutineReminder,
   Scenario,
   SmartAlertKind,
+  TemperatureUnit,
   ThemeMode,
   WeatherSuggestionKind,
   WidgetSnapshotPayload,
@@ -226,6 +234,7 @@ interface AppContextValue {
   // Preferences & maintenance
   setThemeMode: (mode: ThemeMode) => void;
   setLanguage: (language: Language) => void;
+  setTemperatureUnit: (unit: TemperatureUnit) => void;
   setNotificationTone: (tone: NotificationTone) => void;
   setNotificationSound: (sound: NotificationSoundId) => void;
   previewNotificationSound: (sound: NotificationSoundId) => Promise<void>;
@@ -233,9 +242,40 @@ interface AppContextValue {
   setPhotoRetentionDays: (days: PhotoRetentionDays) => Promise<void>;
   setUserName: (name: string) => void;
   clearHistory: () => Promise<void>;
+  exportBackupJson: () => string;
+  importBackupJson: (rawJson: string) => BackupParseResult;
 }
 
-const AppContext = createContext<AppContextValue | null>(null);
+export interface BannerContextValue {
+  inAppBanner: InAppBanner | null;
+  dismissBanner: () => void;
+}
+
+export interface LiveSignalsContextValue {
+  weatherItems: ChecklistItem[];
+  weatherLoading: boolean;
+  refreshWeather: (force?: boolean) => Promise<void>;
+  setWeatherEnabled: (enabled: boolean) => void;
+  dismissWeatherSuggestion: (itemId: string) => void;
+  restoreDismissedWeather: () => void;
+  simulateWeatherScenario: (kind: WeatherSuggestionKind) => void;
+  smartAlertItems: ChecklistItem[];
+  batteryStatus: DeviceBatteryStatus;
+  simulatedSmartAlert: SmartAlertKind | null;
+  setSmartAlertsEnabled: (enabled: boolean) => void;
+  dismissSmartAlert: (itemId: string) => void;
+  restoreDismissedSmartAlerts: () => void;
+  simulateSmartAlert: (kind: SmartAlertKind | null) => void;
+}
+
+export type AppCoreContextValue = Omit<
+  AppContextValue,
+  keyof BannerContextValue | keyof LiveSignalsContextValue
+>;
+
+const BannerContext = createContext<BannerContextValue | null>(null);
+const LiveSignalsContext = createContext<LiveSignalsContextValue | null>(null);
+const AppCoreContext = createContext<AppCoreContextValue | null>(null);
 
 const FALLBACK_COORDS = {
   latitude: 41.0082,
@@ -450,7 +490,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         : null,
       state.preferences.notificationSound,
       state.itemReminders ?? {},
-      state.itemCountdowns ?? {}
+      state.itemCountdowns ?? {},
+      state.preferences.temperatureUnit ?? 'C'
     ).then((nextIso) => {
       if (cancelled) return;
       setState((prev) =>
@@ -474,6 +515,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     state.itemReminders,
     state.itemCountdowns,
     state.preferences.language,
+    state.preferences.temperatureUnit,
     state.preferences.notificationTone,
     state.preferences.notificationSound,
     state.trollReminders.enabled,
@@ -499,6 +541,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (expired.length === 0) return;
 
       const lang = state.preferences.language;
+      const banners = getExtraLocaleCopy(lang).banners;
       const first = expired[0];
       if (state.preferences.notificationSound !== 'silent') {
         void playNotificationSound('timer-ding');
@@ -506,14 +549,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       triggerSuccessHaptic();
       setInAppBanner({
         id: makeId('timer_done'),
-        title:
-          lang === 'en'
-            ? `⏳ Time's up! ${first.label}`
-            : `⏳ Süre doldu! ${first.label}`,
-        body:
-          lang === 'en'
-            ? `Your ${first.durationMinutes}-minute countdown finished — quick check time!`
-            : `${first.durationMinutes} dakikalık geri sayım bitti — bir göz atma zamanı!`,
+        title: banners.timerFinishedTitle(first.label),
+        body: banners.timerFinishedBody(first.durationMinutes),
         kind: 'remind',
       });
 
@@ -581,7 +618,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       state.weather.dismissedDateKey === todayKey
         ? state.weather.dismissedItemIds
         : [];
-    const derived = deriveWeatherSuggestions(state.weather.snapshot, dismissed);
+    const derived = deriveWeatherSuggestions(
+      state.weather.snapshot,
+      dismissed,
+      state.preferences.language,
+      state.preferences.temperatureUnit ?? 'C'
+    );
 
     // For "before-bed", only indoor/home safety weather cards are relevant
     if (activeScenario.id === 'before-bed') {
@@ -598,6 +640,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     state.weather.snapshot,
     state.weather.dismissedDateKey,
     state.weather.dismissedItemIds,
+    state.preferences.language,
+    state.preferences.temperatureUnit,
     activeScenario.id,
   ]);
 
@@ -617,6 +661,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       lastParkedLocation: state.lastParkedLocation ?? null,
       dismissedIds: dismissed,
       simulatedKind: simulatedSmartAlert,
+      language: state.preferences.language,
+      tempUnit: state.preferences.temperatureUnit ?? 'C',
     });
   }, [
     state.smartAlerts,
@@ -628,6 +674,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     activeScenario.id,
     state.lastParkedLocation,
     simulatedSmartAlert,
+    state.preferences.language,
+    state.preferences.temperatureUnit,
   ]);
 
   // Live snapshot payload for iOS Lock/Home Screen & Android Home Screen widgets
@@ -641,6 +689,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         weatherForecast: state.weather.enabled ? state.weather.snapshot : null,
         showWeatherHint: state.widget.showWeatherHint,
         language: state.preferences.language,
+        temperatureUnit: state.preferences.temperatureUnit ?? 'C',
         darkTheme: palette.mode === 'dark',
       }),
     [
@@ -653,6 +702,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       state.weather.snapshot,
       state.widget.showWeatherHint,
       state.preferences.language,
+      state.preferences.temperatureUnit,
       palette.mode,
     ]
   );
@@ -789,13 +839,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       triggerSelectionHaptic();
       const lat = state.homeLocation.latitude ?? FALLBACK_COORDS.latitude;
       const lng = state.homeLocation.longitude ?? FALLBACK_COORDS.longitude;
+      const extra = getExtraLocaleCopy(state.preferences.language);
       const locLabel =
         state.homeLocation.latitude != null
-          ? state.homeLocation.label ||
-            (state.preferences.language === 'en' ? 'My Home' : 'Evim')
-          : state.preferences.language === 'en'
-            ? 'Istanbul (Test)'
-            : 'İstanbul (Test)';
+          ? state.homeLocation.label || extra.myHomeLabel
+          : extra.testCityLabel;
       const sim = buildSimulatedWeatherForecast(kind, lat, lng, locLabel);
       setState((prev) => ({
         ...prev,
@@ -947,14 +995,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const clean = rawTitle.trim();
     if (!clean) return;
     triggerSelectionHaptic();
-    const isEn = state.preferences.language === 'en';
+    const misc = getLocalePack(state.preferences.language).dynamic.misc;
     const newOptional: OptionalCatalogItem = {
       id: makeId('opt_custom'),
       category: 'custom',
       title: clean,
-      subtitle: isEn
-        ? 'Your personal optional check.'
-        : 'Kişisel opsiyonel kontrolün.',
+      subtitle: misc.customOptionalSubtitle,
       pastLabel: clean.replace(/\?+$/, ''),
       icon: 'checkmark-circle-outline',
       isCritical: false,
@@ -1156,13 +1202,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
 
         const summary = formatLocationSummary(savedLoc);
+        const banners = getExtraLocaleCopy(lang).banners;
         setInAppBanner({
           id: makeId('banner'),
-          title: lang === 'en' ? '🅿️ Parking spot saved!' : '🅿️ Park konumu kaydedildi!',
-          body:
-            lang === 'en'
-              ? `${summary} • Tap the location badge anytime to open in Maps.`
-              : `${summary} • Dönüşte konum etiketine dokunup tek tıkla haritada açabilirsin.`,
+          title: banners.parkingSavedTitle,
+          body: banners.parkingSavedBody(summary),
           kind: 'reassure',
         });
         return;
@@ -1187,16 +1231,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
 
       if (res.denied) {
+        const banners = getExtraLocaleCopy(lang).banners;
         setInAppBanner({
           id: makeId('banner'),
-          title:
-            lang === 'en'
-              ? 'Location permission needed'
-              : 'Park konumu için izin gerekli',
-          body:
-            lang === 'en'
-              ? 'Allow location access to automatically pin your parked car.'
-              : 'Park yerini otomatik kaydetmek için konum iznine izin verip tekrar dokun.',
+          title: banners.parkingDeniedTitle,
+          body: banners.parkingDeniedBody,
           kind: 'info',
         });
       }
@@ -1608,16 +1647,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const lang = state.preferences.language;
       const badge = formatReminderBadge(config, lang);
       if (config.enabled && badge) {
+        const banners = getExtraLocaleCopy(lang).banners;
         setInAppBanner({
           id: makeId('med_saved'),
-          title:
-            lang === 'en'
-              ? '⏰ Medicine reminder set!'
-              : '⏰ İlaç hatırlatması kuruldu!',
-          body:
-            lang === 'en'
-              ? `${badge} • We will nudge you right on time.`
-              : `${badge} • Saat gelince seni esprili bildirimle dürteceğim.`,
+          title: banners.medSavedTitle,
+          body: banners.medSavedBody(badge),
           kind: 'reassure',
         });
       }
@@ -1683,16 +1717,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }));
 
       const lang = state.preferences.language;
+      const banners = getExtraLocaleCopy(lang).banners;
       setInAppBanner({
         id: makeId('timer_start'),
-        title:
-          lang === 'en'
-            ? `⏳ ${mins}-min timer started!`
-            : `⏳ ${mins} dk geri sayım başladı!`,
-        body:
-          lang === 'en'
-            ? `${label} • I will alert you as soon as time is up.`
-            : `${label} • Süre bitince hemen haber vereceğim.`,
+        title: banners.timerStartedTitle(mins),
+        body: banners.timerStartedBody(label),
         kind: 'reassure',
       });
       return true;
@@ -1800,7 +1829,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         targetContext,
         state.preferences.language,
         activeForecast,
-        prevCount
+        prevCount,
+        state.preferences.temperatureUnit ?? 'C'
       );
 
       const contextSound = resolveSmartSoundForWeatherContext(
@@ -1825,6 +1855,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       state.weather.enabled,
       state.weather.snapshot,
       state.preferences.language,
+      state.preferences.temperatureUnit,
       state.preferences.notificationSound,
     ]
   );
@@ -1839,7 +1870,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const lng = result.longitude;
     const homeLabel =
       state.homeLocation.label ||
-      (state.preferences.language === 'en' ? 'My Home' : 'Evim');
+      getExtraLocaleCopy(state.preferences.language).myHomeLabel;
 
     const { started, backgroundGranted } = await startHomeGeofencing(
       lat,
@@ -1978,6 +2009,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [
     state.sessions,
     state.preferences.language,
+    state.preferences.temperatureUnit,
     state.preferences.notificationTone,
     state.preferences.notificationSound,
   ]);
@@ -1988,13 +2020,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (state.preferences.notificationSound !== 'silent') {
       void playNotificationSound('door-knock');
     }
-    const isEn = state.preferences.language === 'en';
+    const banners = getExtraLocaleCopy(state.preferences.language).banners;
     setInAppBanner({
       id: makeId('banner'),
-      title: isEn ? 'Welcome back home 🏠' : 'Eve hoş geldin 🏠',
-      body: isEn
-        ? 'Your checklist has been freshly reset for your next departure. History is safely kept.'
-        : 'Kontrol listen bir sonraki çıkışın için sıfırlandı. Tüm kayıtların Geçmiş sekmesinde saklanıyor.',
+      title: banners.welcomeHomeTitle,
+      body: banners.welcomeHomeBody,
       kind: 'info',
     });
 
@@ -2028,6 +2058,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ...prev.preferences,
         language,
         languageManuallySet: true,
+      },
+    }));
+  }, []);
+
+  const setTemperatureUnit = useCallback((temperatureUnit: TemperatureUnit) => {
+    triggerSelectionHaptic();
+    setState((prev) => ({
+      ...prev,
+      preferences: {
+        ...prev.preferences,
+        temperatureUnit,
       },
     }));
   }, []);
@@ -2102,20 +2143,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }));
   }, [state.sessions, state.active.entries]);
 
-  const value = useMemo<AppContextValue>(
+  const exportBackupJson = useCallback(() => serializeAppBackup(state), [state]);
+
+  const importBackupJson = useCallback(
+    (rawJson: string): BackupParseResult => {
+      const fallback = createInitialState(state.preferences.language);
+      const parsed = parseAppBackup(rawJson, fallback);
+      if (parsed.ok && parsed.state) {
+        triggerSuccessHaptic();
+        setState(parsed.state);
+      }
+      return parsed;
+    },
+    [state.preferences.language]
+  );
+
+  const bannerValue = useMemo<BannerContextValue>(
+    () => ({ inAppBanner, dismissBanner }),
+    [inAppBanner, dismissBanner]
+  );
+
+  const liveSignalsValue = useMemo<LiveSignalsContextValue>(
     () => ({
-      hydrated,
-      state,
-      palette,
-      t,
-      activeScenario,
-      completedSession,
-      stats,
-      inAppBanner,
-      dismissBanner,
-      humorSeed,
-      itemHumorBumps,
-      shuffleJokes,
       weatherItems,
       weatherLoading,
       refreshWeather,
@@ -2130,6 +2179,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       dismissSmartAlert,
       restoreDismissedSmartAlerts,
       simulateSmartAlert,
+    }),
+    [
+      weatherItems,
+      weatherLoading,
+      refreshWeather,
+      setWeatherEnabled,
+      dismissWeatherSuggestion,
+      restoreDismissedWeather,
+      simulateWeatherScenario,
+      smartAlertItems,
+      batteryStatus,
+      simulatedSmartAlert,
+      setSmartAlertsEnabled,
+      dismissSmartAlert,
+      restoreDismissedSmartAlerts,
+      simulateSmartAlert,
+    ]
+  );
+
+  const coreValue = useMemo<AppCoreContextValue>(
+    () => ({
+      hydrated,
+      state,
+      palette,
+      t,
+      activeScenario,
+      completedSession,
+      stats,
+      humorSeed,
+      itemHumorBumps,
+      shuffleJokes,
       widgetSnapshot,
       setWidgetShowWeatherHint,
       syncWidgetNow,
@@ -2174,6 +2254,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       simulateGeofenceEnter,
       setThemeMode,
       setLanguage,
+      setTemperatureUnit,
       setNotificationTone,
       setNotificationSound,
       previewNotificationSound,
@@ -2181,6 +2262,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setPhotoRetentionDays,
       setUserName,
       clearHistory,
+      exportBackupJson,
+      importBackupJson,
     }),
     [
       hydrated,
@@ -2190,25 +2273,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       activeScenario,
       completedSession,
       stats,
-      inAppBanner,
-      dismissBanner,
       humorSeed,
       itemHumorBumps,
       shuffleJokes,
-      weatherItems,
-      weatherLoading,
-      refreshWeather,
-      setWeatherEnabled,
-      dismissWeatherSuggestion,
-      restoreDismissedWeather,
-      simulateWeatherScenario,
-      smartAlertItems,
-      batteryStatus,
-      simulatedSmartAlert,
-      setSmartAlertsEnabled,
-      dismissSmartAlert,
-      restoreDismissedSmartAlerts,
-      simulateSmartAlert,
       widgetSnapshot,
       setWidgetShowWeatherHint,
       syncWidgetNow,
@@ -2253,6 +2320,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       simulateGeofenceEnter,
       setThemeMode,
       setLanguage,
+      setTemperatureUnit,
       setNotificationTone,
       setNotificationSound,
       previewNotificationSound,
@@ -2260,16 +2328,52 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setPhotoRetentionDays,
       setUserName,
       clearHistory,
+      exportBackupJson,
+      importBackupJson,
     ]
   );
 
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  return (
+    <AppCoreContext.Provider value={coreValue}>
+      <LiveSignalsContext.Provider value={liveSignalsValue}>
+        <BannerContext.Provider value={bannerValue}>
+          {children}
+        </BannerContext.Provider>
+      </LiveSignalsContext.Provider>
+    </AppCoreContext.Provider>
+  );
+}
+
+export function useBanner(): BannerContextValue {
+  const ctx = useContext(BannerContext);
+  if (!ctx) {
+    throw new Error('useBanner must be used inside AppProvider');
+  }
+  return ctx;
+}
+
+export function useLiveSignals(): LiveSignalsContextValue {
+  const ctx = useContext(LiveSignalsContext);
+  if (!ctx) {
+    throw new Error('useLiveSignals must be used inside AppProvider');
+  }
+  return ctx;
+}
+
+export function useAppCore(): AppCoreContextValue {
+  const ctx = useContext(AppCoreContext);
+  if (!ctx) {
+    throw new Error('useAppCore must be used inside AppProvider');
+  }
+  return ctx;
 }
 
 export function useApp(): AppContextValue {
-  const ctx = useContext(AppContext);
-  if (!ctx) {
-    throw new Error('useApp must be used inside AppProvider');
-  }
-  return ctx;
+  const core = useAppCore();
+  const live = useLiveSignals();
+  const banner = useBanner();
+  return useMemo(
+    () => ({ ...core, ...live, ...banner }),
+    [core, live, banner]
+  );
 }

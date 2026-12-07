@@ -12,8 +12,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { getLocalizedScenarioName } from '../domain/logic';
-import { useApp } from '../store/AppContext';
-import { RADII } from '../theme/tokens';
+import { useAppCore } from '../store/AppContext';
+import { FONTS, RADII } from '../theme/tokens';
 import type { ItemIconName } from '../types/models';
 
 const SCENARIO_ICONS: ItemIconName[] = [
@@ -21,7 +21,9 @@ const SCENARIO_ICONS: ItemIconName[] = [
   'briefcase-outline',
   'airplane-outline',
   'moon-outline',
-  'shield-checkmark-outline',
+  'sparkles-outline',
+  'car-outline',
+  'medkit-outline',
   'paw-outline',
 ];
 
@@ -39,14 +41,19 @@ export function ScenarioModal({ visible, onClose }: ScenarioModalProps) {
     selectScenario,
     addScenario,
     deleteScenario,
-  } = useApp();
+  } = useAppCore();
   const [newName, setNewName] = useState('');
-  const [selectedIcon, setSelectedIcon] = useState<ItemIconName>('shield-checkmark-outline');
+  const [selectedIcon, setSelectedIcon] =
+    useState<ItemIconName>('sparkles-outline');
+  const [showAddForm, setShowAddForm] = useState(false);
+
+  const lang = state.preferences.language;
 
   const handleAdd = () => {
     if (!newName.trim()) return;
     addScenario(newName.trim(), selectedIcon);
     setNewName('');
+    setShowAddForm(false);
     onClose();
   };
 
@@ -68,21 +75,38 @@ export function ScenarioModal({ visible, onClose }: ScenarioModalProps) {
           ]}
         >
           <View style={styles.header}>
-            <Text style={[styles.heading, { color: palette.text }]}>
-              {t.modals.scenariosTitle}
-            </Text>
+            <View style={styles.titleCluster}>
+              <Text style={[styles.heading, { color: palette.text }]}>
+                {t.modals.scenariosTitle}
+              </Text>
+              <View
+                style={[styles.countBadge, { backgroundColor: palette.primarySoft }]}
+              >
+                <Text style={[styles.countBadgeText, { color: palette.primary }]}>
+                  {state.scenarios.length}
+                </Text>
+              </View>
+            </View>
             <Pressable
               onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel={t.modals.close}
               style={[styles.closeBtn, { backgroundColor: palette.surfaceMuted }]}
             >
               <Ionicons name="close" size={20} color={palette.text} />
             </Pressable>
           </View>
 
-          <ScrollView style={{ maxHeight: 300 }} contentContainerStyle={{ gap: 10 }}>
+          <ScrollView
+            style={styles.gridScroll}
+            contentContainerStyle={styles.gridWrap}
+            showsVerticalScrollIndicator={false}
+          >
             {state.scenarios.map((sc) => {
               const isActive = sc.id === activeScenario.id;
               const enabledCount = sc.items.filter((i) => i.enabled).length;
+              const scName = getLocalizedScenarioName(sc, lang);
+
               return (
                 <Pressable
                   key={sc.id}
@@ -90,123 +114,195 @@ export function ScenarioModal({ visible, onClose }: ScenarioModalProps) {
                     selectScenario(sc.id);
                     onClose();
                   }}
-                  style={[
-                    styles.scenarioRow,
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isActive }}
+                  accessibilityLabel={`${scName}, ${t.history.checksCount(enabledCount)}`}
+                  style={({ pressed }) => [
+                    styles.scenarioTile,
                     {
                       backgroundColor: isActive
                         ? palette.primarySoft
                         : palette.backgroundSoft,
                       borderColor: isActive ? palette.primary : palette.border,
+                      opacity: pressed ? 0.84 : 1,
                     },
                   ]}
                 >
-                  <View
-                    style={[
-                      styles.iconCircle,
-                      {
-                        backgroundColor: isActive
-                          ? palette.primary
-                          : palette.surface,
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name={sc.icon}
-                      size={18}
-                      color={isActive ? palette.textOnPrimary : palette.primary}
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.scTitle, { color: palette.text }]}>
-                      {getLocalizedScenarioName(sc, state.preferences.language)}
-                    </Text>
-                    <Text style={[styles.scMeta, { color: palette.textMuted }]}>
-                      {t.history.checksCount(enabledCount)}
-                      {sc.isBuiltIn ? ` • ${t.modals.builtInTag}` : ''}
-                    </Text>
-                  </View>
-                  {isActive ? (
-                    <View style={[styles.tag, { backgroundColor: palette.primary }]}>
-                      <Text style={[styles.tagText, { color: palette.textOnPrimary }]}>
-                        {t.modals.activeTag}
-                      </Text>
-                    </View>
-                  ) : !sc.isBuiltIn ? (
-                    <Pressable
-                      onPress={() => deleteScenario(sc.id)}
-                      hitSlop={8}
-                      style={[styles.trashBtn, { backgroundColor: palette.dangerSoft }]}
+                  <View style={styles.tileTopRow}>
+                    <View
+                      style={[
+                        styles.iconCircle,
+                        {
+                          backgroundColor: isActive
+                            ? palette.primary
+                            : palette.surface,
+                        },
+                      ]}
                     >
-                      <Ionicons name="trash-outline" size={16} color={palette.danger} />
-                    </Pressable>
-                  ) : null}
+                      <Ionicons
+                        name={sc.icon}
+                        size={17}
+                        color={isActive ? palette.textOnPrimary : palette.primary}
+                      />
+                    </View>
+
+                    {isActive ? (
+                      <View
+                        style={[styles.tag, { backgroundColor: palette.primary }]}
+                      >
+                        <Text
+                          style={[styles.tagText, { color: palette.textOnPrimary }]}
+                        >
+                          {t.modals.activeTag}
+                        </Text>
+                      </View>
+                    ) : !sc.isBuiltIn ? (
+                      <Pressable
+                        onPress={(e) => {
+                          e.stopPropagation?.();
+                          deleteScenario(sc.id);
+                        }}
+                        hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${t.modals.delete} ${scName}`}
+                        style={[
+                          styles.trashBtn,
+                          { backgroundColor: palette.dangerSoft },
+                        ]}
+                      >
+                        <Ionicons
+                          name="trash-outline"
+                          size={14}
+                          color={palette.danger}
+                        />
+                      </Pressable>
+                    ) : null}
+                  </View>
+
+                  <Text
+                    style={[styles.scTitle, { color: palette.text }]}
+                    numberOfLines={2}
+                  >
+                    {scName}
+                  </Text>
+                  <Text style={[styles.scMeta, { color: palette.textMuted }]}>
+                    {t.history.checksCount(enabledCount)}
+                  </Text>
                 </Pressable>
               );
             })}
           </ScrollView>
 
-          <View
-            style={[
-              styles.addBox,
-              { backgroundColor: palette.backgroundSoft, borderColor: palette.border },
-            ]}
-          >
-            <TextInput
-              value={newName}
-              onChangeText={setNewName}
-              placeholder={t.modals.newScenarioPlaceholder}
-              placeholderTextColor={palette.textMuted}
-              style={[
-                styles.input,
-                {
-                  backgroundColor: palette.surface,
-                  borderColor: palette.border,
-                  color: palette.text,
-                },
-              ]}
-            />
-            <View style={styles.iconRow}>
-              {SCENARIO_ICONS.map((ic) => {
-                const picked = selectedIcon === ic;
-                return (
-                  <Pressable
-                    key={ic}
-                    onPress={() => setSelectedIcon(ic)}
-                    style={[
-                      styles.smallIcon,
-                      {
-                        backgroundColor: picked ? palette.primary : palette.surface,
-                        borderColor: picked ? palette.primary : palette.border,
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name={ic}
-                      size={16}
-                      color={picked ? palette.textOnPrimary : palette.textSecondary}
-                    />
-                  </Pressable>
-                );
-              })}
-            </View>
+          {!showAddForm ? (
             <Pressable
-              onPress={handleAdd}
-              disabled={!newName.trim()}
-              style={[
-                styles.addBtn,
+              onPress={() => setShowAddForm(true)}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                styles.addTriggerBtn,
                 {
-                  backgroundColor: newName.trim()
-                    ? palette.primary
-                    : palette.borderStrong,
+                  backgroundColor: palette.backgroundSoft,
+                  borderColor: palette.border,
+                  opacity: pressed ? 0.82 : 1,
                 },
               ]}
             >
-              <Ionicons name="add" size={18} color={palette.textOnPrimary} />
-              <Text style={[styles.addBtnText, { color: palette.textOnPrimary }]}>
+              <Ionicons name="add-circle-outline" size={17} color={palette.primary} />
+              <Text style={[styles.addTriggerText, { color: palette.primary }]}>
                 {t.modals.addScenario}
               </Text>
             </Pressable>
-          </View>
+          ) : (
+            <View
+              style={[
+                styles.addBox,
+                {
+                  backgroundColor: palette.backgroundSoft,
+                  borderColor: palette.border,
+                },
+              ]}
+            >
+              <TextInput
+                value={newName}
+                onChangeText={setNewName}
+                placeholder={t.modals.newScenarioPlaceholder}
+                placeholderTextColor={palette.textMuted}
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: palette.surface,
+                    borderColor: palette.border,
+                    color: palette.text,
+                  },
+                ]}
+              />
+              <View style={styles.iconRow}>
+                {SCENARIO_ICONS.map((ic) => {
+                  const picked = selectedIcon === ic;
+                  return (
+                    <Pressable
+                      key={ic}
+                      onPress={() => setSelectedIcon(ic)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: picked }}
+                      style={[
+                        styles.smallIcon,
+                        {
+                          backgroundColor: picked
+                            ? palette.primary
+                            : palette.surface,
+                          borderColor: picked ? palette.primary : palette.border,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name={ic}
+                        size={15}
+                        color={
+                          picked ? palette.textOnPrimary : palette.textSecondary
+                        }
+                      />
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <View style={styles.addFooterRow}>
+                <Pressable
+                  onPress={() => {
+                    setShowAddForm(false);
+                    setNewName('');
+                  }}
+                  accessibilityRole="button"
+                  style={[styles.cancelBtn, { backgroundColor: palette.surface }]}
+                >
+                  <Text
+                    style={[styles.cancelBtnText, { color: palette.textSecondary }]}
+                  >
+                    {t.modals.cancel}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={handleAdd}
+                  disabled={!newName.trim()}
+                  accessibilityRole="button"
+                  style={[
+                    styles.addBtn,
+                    {
+                      backgroundColor: newName.trim()
+                        ? palette.primary
+                        : palette.borderStrong,
+                    },
+                  ]}
+                >
+                  <Ionicons name="add" size={17} color={palette.textOnPrimary} />
+                  <Text
+                    style={[styles.addBtnText, { color: palette.textOnPrimary }]}
+                  >
+                    {t.modals.addScenario}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -223,20 +319,36 @@ const styles = StyleSheet.create({
   sheet: {
     width: '100%',
     maxWidth: 500,
+    maxHeight: '86%',
     borderTopLeftRadius: RADII.xl,
     borderTopRightRadius: RADII.xl,
     borderWidth: 1,
-    padding: 20,
-    gap: 14,
+    padding: 18,
+    gap: 12,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexShrink: 0,
+  },
+  titleCluster: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   heading: {
+    fontFamily: FONTS.display,
     fontSize: 18,
-    fontWeight: '700',
+  },
+  countBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: RADII.pill,
+  },
+  countBadgeText: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 11.5,
   },
   closeBtn: {
     width: 34,
@@ -245,72 +357,123 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  scenarioRow: {
+  gridScroll: {
+    maxHeight: 380,
+    flexShrink: 1,
+  },
+  gridWrap: {
     flexDirection: 'row',
-    alignItems: 'center',
-    padding: 12,
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 9,
+    paddingBottom: 4,
+  },
+  scenarioTile: {
+    width: '48.5%',
     borderRadius: RADII.md,
     borderWidth: 1.2,
-    gap: 12,
+    padding: 11,
+    gap: 6,
+  },
+  tileTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   iconCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
+    width: 34,
+    height: 34,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
   scTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  scMeta: {
-    fontSize: 12,
+    fontFamily: FONTS.displaySemi,
+    fontSize: 13.5,
+    lineHeight: 17,
     marginTop: 2,
   },
+  scMeta: {
+    fontFamily: FONTS.mono,
+    fontSize: 11,
+  },
   tag: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     borderRadius: RADII.pill,
   },
   tagText: {
-    fontSize: 11.5,
-    fontWeight: '700',
+    fontFamily: FONTS.monoBold,
+    fontSize: 9.5,
+    letterSpacing: 0.3,
   },
   trashBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  addTriggerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    height: 44,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    flexShrink: 0,
+  },
+  addTriggerText: {
+    fontFamily: FONTS.displaySemi,
+    fontSize: 13.5,
   },
   addBox: {
     borderRadius: RADII.lg,
     borderWidth: 1,
     padding: 12,
     gap: 10,
+    flexShrink: 0,
   },
   input: {
-    height: 44,
+    height: 42,
     borderRadius: RADII.md,
     borderWidth: 1,
     paddingHorizontal: 12,
-    fontSize: 14.5,
+    fontFamily: FONTS.regular,
+    fontSize: 14,
   },
   iconRow: {
     flexDirection: 'row',
-    gap: 8,
+    flexWrap: 'wrap',
+    gap: 7,
   },
   smallIcon: {
-    width: 36,
-    height: 36,
+    width: 34,
+    height: 34,
     borderRadius: 10,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  addFooterRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  cancelBtn: {
+    height: 42,
+    paddingHorizontal: 14,
+    borderRadius: RADII.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelBtnText: {
+    fontFamily: FONTS.semibold,
+    fontSize: 13,
+  },
   addBtn: {
-    height: 44,
+    flex: 1,
+    height: 42,
     borderRadius: RADII.pill,
     flexDirection: 'row',
     alignItems: 'center',
@@ -318,7 +481,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   addBtnText: {
-    fontSize: 14.5,
-    fontWeight: '700',
+    fontFamily: FONTS.displaySemi,
+    fontSize: 13.5,
   },
 });

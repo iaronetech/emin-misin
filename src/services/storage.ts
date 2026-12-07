@@ -5,7 +5,12 @@ import { MEDICATION_ITEM_ID } from '../domain/itemReminderLogic';
 import { PROMOTED_CRITICAL_V5_IDS } from '../domain/optionalCatalog';
 import { PARKING_ITEM_ID } from '../domain/parkingLocationLogic';
 import type { PendingGeofenceEvent } from '../domain/logic';
-import type { AppPersistedState, Language } from '../types/models';
+import type { AppPersistedState, Language, TemperatureUnit } from '../types/models';
+import {
+  detectDefaultTemperatureUnit,
+  detectSupportedLanguage,
+  isSupportedLanguage,
+} from '../i18n/languages';
 import { createProofUriResolver } from './photoStorage';
 
 export const STORAGE_KEY = '@emin_misin/app_state_v1';
@@ -15,12 +20,18 @@ const GEOFENCE_EVENTS_KEY = '@emin_misin/geofence_events_v1';
 export function detectDeviceLanguage(): Language {
   try {
     const locales = Localization.getLocales();
-    const code = locales[0]?.languageCode?.toLowerCase();
-    if (code === 'en') return 'en';
-    if (code === 'tr') return 'tr';
-    return 'tr';
+    return detectSupportedLanguage(locales[0]?.languageCode);
   } catch {
     return 'tr';
+  }
+}
+
+export function detectDeviceTemperatureUnit(): TemperatureUnit {
+  try {
+    const locales = Localization.getLocales();
+    return detectDefaultTemperatureUnit(locales[0]?.regionCode);
+  } catch {
+    return 'C';
   }
 }
 
@@ -34,7 +45,8 @@ export interface LoadResult {
 
 export async function loadAppState(): Promise<LoadResult> {
   const detectedLang = detectDeviceLanguage();
-  const fallback = createInitialState(detectedLang);
+  const detectedTempUnit = detectDeviceTemperatureUnit();
+  const fallback = createInitialState(detectedLang, detectedTempUnit);
 
   let raw: string | null = null;
   try {
@@ -159,9 +171,16 @@ export async function loadAppState(): Promise<LoadResult> {
         ...fallback.preferences,
         ...(parsed.preferences ?? {}),
         language:
-          parsed.preferences?.languageManuallySet && parsed.preferences?.language
+          parsed.preferences?.languageManuallySet &&
+          parsed.preferences?.language &&
+          isSupportedLanguage(parsed.preferences.language)
             ? parsed.preferences.language
             : detectedLang,
+        temperatureUnit:
+          parsed.preferences?.temperatureUnit === 'F' ||
+          parsed.preferences?.temperatureUnit === 'C'
+            ? parsed.preferences.temperatureUnit
+            : detectedTempUnit,
       },
       scenarios,
       active: {

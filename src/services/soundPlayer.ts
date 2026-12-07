@@ -114,6 +114,53 @@ function playWebAudioFallback(soundId: NotificationSoundId): boolean {
       tone(620, 1600, 0.0, 0.07, 'sine', 0.55);
       tone(800, 1950, 0.18, 0.07, 'sine', 0.5);
       break;
+    case 'dog-bark':
+      tone(300, 440, 0.0, 0.12, 'sawtooth', 0.35);
+      tone(320, 470, 0.18, 0.13, 'sawtooth', 0.38);
+      break;
+    case 'card-beep':
+      tone(2093, 2093, 0.0, 0.07, 'sine', 0.5);
+      tone(2637, 2637, 0.085, 0.14, 'sine', 0.58);
+      break;
+    case 'zipper-zip':
+      tone(1900, 4400, 0.0, 0.28, 'sawtooth', 0.25);
+      tone(1450, 900, 0.3, 0.04, 'triangle', 0.55);
+      break;
+    case 'perfume-spritz':
+      tone(4200, 6800, 0.0, 0.14, 'sawtooth', 0.16);
+      tone(4500, 7200, 0.2, 0.16, 'sawtooth', 0.18);
+      break;
+    case 'message-pop':
+      tone(440, 920, 0.0, 0.08, 'sine', 0.55);
+      tone(740, 1480, 0.095, 0.12, 'sine', 0.65);
+      break;
+    case 'cabin-chime':
+      tone(987.77, 987.77, 0.0, 0.42, 'sine', 0.55);
+      tone(783.99, 783.99, 0.3, 0.52, 'sine', 0.6);
+      break;
+    case 'earbud-connect':
+      tone(659.25, 659.25, 0.0, 0.18, 'sine', 0.48);
+      tone(830.61, 830.61, 0.09, 0.2, 'sine', 0.52);
+      tone(987.77, 987.77, 0.18, 0.28, 'sine', 0.6);
+      break;
+    case 'paper-stamp':
+      tone(150, 55, 0.02, 0.09, 'triangle', 0.85);
+      tone(920, 480, 0.12, 0.05, 'triangle', 0.4);
+      break;
+    case 'bike-bell':
+      tone(2340, 2340, 0.0, 0.35, 'sine', 0.45);
+      tone(2355, 2355, 0.16, 0.45, 'sine', 0.5);
+      break;
+    case 'coffee-pour':
+      tone(460, 880, 0.0, 0.18, 'sine', 0.35);
+      tone(640, 1180, 0.16, 0.2, 'sine', 0.35);
+      tone(840, 1480, 0.34, 0.22, 'sine', 0.35);
+      break;
+    case 'sparkle-shing':
+      tone(1046.5, 1046.5, 0.0, 0.2, 'sine', 0.38);
+      tone(1567.98, 1567.98, 0.06, 0.24, 'sine', 0.42);
+      tone(2349.32, 2349.32, 0.12, 0.3, 'sine', 0.48);
+      break;
     case 'soft-chime':
     default:
       tone(523.25, 523.25, 0.0, 0.35, 'sine', 0.5);

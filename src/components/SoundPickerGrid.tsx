@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { NOTIFICATION_SOUND_PRESETS } from '../domain/soundCatalog';
+import { getSoundPreset, NOTIFICATION_SOUND_PRESETS } from '../domain/soundCatalog';
+import { resolveLocalizedSoundLabels } from '../i18n/localeRegistry';
 import { useApp } from '../store/AppContext';
 import { FONTS, RADII } from '../theme/tokens';
 import type { NotificationSoundId } from '../types/models';
@@ -22,6 +23,7 @@ export function SoundPickerGrid({ variant = 'full' }: SoundPickerGridProps) {
   const lang = state.preferences.language;
   const selectedSound = state.preferences.notificationSound;
   const [playingId, setPlayingId] = useState<NotificationSoundId | null>(null);
+  const [compactOpen, setCompactOpen] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -44,63 +46,108 @@ export function SoundPickerGrid({ variant = 'full' }: SoundPickerGridProps) {
   };
 
   if (variant === 'compact') {
+    const activePreset = getSoundPreset(selectedSound);
+    const activeLabels = resolveLocalizedSoundLabels(activePreset, lang);
     return (
       <View style={styles.compactWrap}>
-        <View style={styles.compactHeader}>
-          <Ionicons
-            name="volume-high-outline"
-            size={14}
-            color={palette.textMuted}
-          />
-          <Text
-            style={[
-              styles.compactLabel,
-              { color: palette.textMuted, fontFamily: FONTS.semibold },
-            ]}
-          >
-            {t.profile.soundSection}
-          </Text>
-        </View>
-        <View style={styles.compactRow}>
-          {NOTIFICATION_SOUND_PRESETS.map((preset) => {
-            const active = selectedSound === preset.id;
-            const playing = playingId === preset.id;
-            return (
-              <Pressable
-                key={preset.id}
-                onPress={() => handleSelectSound(preset.id)}
-                style={({ pressed }) => [
-                  styles.compactPill,
-                  {
-                    backgroundColor: active
-                      ? palette.primary
-                      : palette.backgroundSoft,
-                    borderColor: playing
-                      ? palette.warning
-                      : active
-                        ? palette.primary
-                        : palette.border,
-                    opacity: pressed ? 0.85 : 1,
-                  },
+        <Pressable
+          onPress={() => setCompactOpen((v) => !v)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: compactOpen }}
+          accessibilityLabel={`${t.profile.soundSection}: ${activeLabels.label}`}
+          style={({ pressed }) => [
+            styles.compactAccordionRow,
+            {
+              backgroundColor: palette.backgroundSoft,
+              borderColor: palette.border,
+              opacity: pressed ? 0.82 : 1,
+            },
+          ]}
+        >
+          <View style={styles.compactHeader}>
+            <Ionicons
+              name="volume-high-outline"
+              size={14}
+              color={palette.textMuted}
+            />
+            <Text
+              style={[
+                styles.compactLabel,
+                { color: palette.textSecondary, fontFamily: FONTS.semibold },
+              ]}
+              numberOfLines={1}
+            >
+              {t.profile.soundSection}
+            </Text>
+          </View>
+          <View style={styles.compactRightCluster}>
+            <View
+              style={[
+                styles.compactActiveBadge,
+                { backgroundColor: palette.primarySoft },
+              ]}
+            >
+              <Text style={styles.compactEmoji}>{activePreset.emoji}</Text>
+              <Text
+                style={[
+                  styles.compactActiveText,
+                  { color: palette.primary, fontFamily: FONTS.bold },
                 ]}
+                numberOfLines={1}
               >
-                <Text style={styles.compactEmoji}>{preset.emoji}</Text>
-                <Text
-                  style={[
-                    styles.compactPillText,
+                {activeLabels.shortLabel}
+              </Text>
+            </View>
+            <Ionicons
+              name={compactOpen ? 'chevron-up' : 'chevron-down'}
+              size={15}
+              color={palette.textMuted}
+            />
+          </View>
+        </Pressable>
+
+        {compactOpen ? (
+          <View style={styles.compactRow}>
+            {NOTIFICATION_SOUND_PRESETS.map((preset) => {
+              const active = selectedSound === preset.id;
+              const playing = playingId === preset.id;
+              return (
+                <Pressable
+                  key={preset.id}
+                  onPress={() => handleSelectSound(preset.id)}
+                  style={({ pressed }) => [
+                    styles.compactPill,
                     {
-                      color: active ? palette.textOnPrimary : palette.text,
-                      fontFamily: active ? FONTS.bold : FONTS.semibold,
+                      backgroundColor: active
+                        ? palette.primary
+                        : palette.backgroundSoft,
+                      borderColor: playing
+                        ? palette.warning
+                        : active
+                          ? palette.primary
+                          : palette.border,
+                      opacity: pressed ? 0.85 : 1,
                     },
                   ]}
-                  numberOfLines={1}
                 >
-                  {lang === 'en' ? preset.shortLabelEn : preset.shortLabelTr}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+                  <Text style={styles.compactEmoji}>{preset.emoji}</Text>
+                  <Text
+                    style={[
+                      styles.compactPillText,
+                      {
+                        color: active ? palette.textOnPrimary : palette.text,
+                        fontFamily: active ? FONTS.bold : FONTS.semibold,
+                      },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {resolveLocalizedSoundLabels(preset, lang).shortLabel}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
       </View>
     );
   }
@@ -170,7 +217,7 @@ export function SoundPickerGrid({ variant = 'full' }: SoundPickerGridProps) {
                 ]}
                 numberOfLines={1}
               >
-                {lang === 'en' ? preset.labelEn : preset.labelTr}
+                {resolveLocalizedSoundLabels(preset, lang).label}
               </Text>
               <Text
                 style={[
@@ -179,7 +226,7 @@ export function SoundPickerGrid({ variant = 'full' }: SoundPickerGridProps) {
                 ]}
                 numberOfLines={1}
               >
-                {lang === 'en' ? preset.descEn : preset.descTr}
+                {resolveLocalizedSoundLabels(preset, lang).desc}
               </Text>
             </Pressable>
           );
@@ -218,7 +265,7 @@ export function SoundPickerGrid({ variant = 'full' }: SoundPickerGridProps) {
                   },
                 ]}
               >
-                {lang === 'en' ? silentPreset.labelEn : silentPreset.labelTr}
+                {resolveLocalizedSoundLabels(silentPreset, lang).label}
               </Text>
               <Text
                 style={[
@@ -226,7 +273,7 @@ export function SoundPickerGrid({ variant = 'full' }: SoundPickerGridProps) {
                   { color: palette.textMuted, fontFamily: FONTS.regular },
                 ]}
               >
-                {lang === 'en' ? silentPreset.descEn : silentPreset.descTr}
+                {resolveLocalizedSoundLabels(silentPreset, lang).desc}
               </Text>
             </View>
             <View
@@ -363,12 +410,41 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   compactWrap: {
-    gap: 7,
+    gap: 8,
+  },
+  compactAccordionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
   },
   compactHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
+    flex: 1,
+    flexShrink: 1,
+  },
+  compactRightCluster: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    flexShrink: 0,
+  },
+  compactActiveBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: RADII.pill,
+  },
+  compactActiveText: {
+    fontSize: 11.5,
   },
   compactLabel: {
     fontSize: 11.5,

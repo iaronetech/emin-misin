@@ -2,6 +2,8 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle, Line } from 'react-native-svg';
+import { toLocaleUpper } from '../i18n/languages';
+import { getLocalePack } from '../i18n/localeRegistry';
 import { FONTS, RADII, type ThemePalette } from '../theme/tokens';
 import type { Language } from '../types/models';
 
@@ -33,22 +35,17 @@ export function BlueprintRadarVisual({
   const ringFill = isDark ? 'rgba(59,130,246,0.12)' : 'rgba(29,78,216,0.07)';
   const ringStroke = isDark ? 'rgba(96,165,250,0.45)' : 'rgba(29,78,216,0.32)';
 
+  const pack = getLocalePack(lang);
   const coordTag =
     latitude != null
       ? `${Math.abs(latitude).toFixed(3)}°${latitude >= 0 ? 'N' : 'S'} · ${radiusMeters}M`
-      : `${lang === 'en' ? 'RADIUS' : 'YARIÇAP'} · ${radiusMeters}M`;
+      : toLocaleUpper(pack.ui.staySafe.radiusLabel(radiusMeters), lang);
 
   const statusTag = safeNow
-    ? lang === 'en'
-      ? 'SAFE ZONE'
-      : 'GÜVENLİ BÖLGE'
+    ? toLocaleUpper(pack.ui.staySafe.statusSafe, lang)
     : enabled
-      ? lang === 'en'
-        ? 'MONITORING'
-        : 'İZLENİYOR'
-      : lang === 'en'
-        ? 'STANDBY'
-        : 'BEKLİYOR';
+      ? toLocaleUpper(pack.ui.staySafe.radarActive, lang)
+      : toLocaleUpper(pack.ui.staySafe.radarInactive, lang);
 
   const statusBg = safeNow
     ? palette.success

@@ -1,20 +1,35 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  LayoutAnimation,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  UIManager,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { BackupRestoreSection } from '../../src/components/BackupRestoreSection';
 import { SoundPickerGrid } from '../../src/components/SoundPickerGrid';
 import { computeWorryReportCard } from '../../src/domain/smartFeaturesLogic';
-import { useApp } from '../../src/store/AppContext';
+import { getSoundPreset } from '../../src/domain/soundCatalog';
+import {
+  getLanguageMeta,
+  SUPPORTED_LANGUAGES,
+  toLocaleUpper,
+} from '../../src/i18n/languages';
+import { getExtraLocaleCopy } from '../../src/i18n/extraLocaleCopy';
+import {
+  getLocalePack,
+  resolveLocalizedSoundLabels,
+} from '../../src/i18n/localeRegistry';
+import { useAppCore } from '../../src/store/AppContext';
 import { cardShadow, FONTS, RADII } from '../../src/theme/tokens';
-import type { PhotoRetentionDays, ThemeMode } from '../../src/types/models';
+import type { PhotoRetentionDays, TemperatureUnit, ThemeMode } from '../../src/types/models';
 
 export default function ProfileScreen() {
   const {
@@ -24,15 +39,37 @@ export default function ProfileScreen() {
     stats,
     setThemeMode,
     setLanguage,
+    setTemperatureUnit,
     setNotificationTone,
     setPhotoRetentionDays,
     setUserName,
     replayOnboarding,
     clearHistory,
-  } = useApp();
+  } = useAppCore();
+
+  const lang = state.preferences.language;
+  const tempUnit: TemperatureUnit = state.preferences.temperatureUnit ?? 'C';
+  const misc = getLocalePack(lang).dynamic.misc;
+  const currentLangMeta = getLanguageMeta(lang);
+  const currentSoundPreset = getSoundPreset(state.preferences.notificationSound);
+  const currentSoundLabels = resolveLocalizedSoundLabels(currentSoundPreset, lang);
 
   const [nameInput, setNameInput] = useState(state.preferences.userName);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const [soundMenuOpen, setSoundMenuOpen] = useState(false);
+
+  const animateAccordion = () => {
+    if (Platform.OS !== 'web') {
+      if (
+        Platform.OS === 'android' &&
+        UIManager.setLayoutAnimationEnabledExperimental
+      ) {
+        UIManager.setLayoutAnimationEnabledExperimental(true);
+      }
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    }
+  };
 
   useEffect(() => {
     setNameInput(state.preferences.userName);
@@ -55,8 +92,8 @@ export default function ProfileScreen() {
   ];
 
   const streakText = `${stats.currentStreakDays} ${
-    state.preferences.language === 'en' && stats.currentStreakDays === 1
-      ? 'day'
+    stats.currentStreakDays === 1
+      ? getExtraLocaleCopy(lang).streakUnitSingular
       : t.profile.streakUnit
   }`;
 
@@ -87,9 +124,7 @@ export default function ProfileScreen() {
               { color: palette.text, fontFamily: FONTS.display },
             ]}
           >
-            {t.profile.title.toLocaleUpperCase(
-              state.preferences.language === 'tr' ? 'tr-TR' : 'en-US'
-            )}
+            {toLocaleUpper(t.profile.title, lang)}
           </Text>
 
           {/* 2x2 Modular Bento Stats Grid */}
@@ -122,9 +157,7 @@ export default function ProfileScreen() {
                   ]}
                   numberOfLines={1}
                 >
-                  {item.label.toLocaleUpperCase(
-                    state.preferences.language === 'tr' ? 'tr-TR' : 'en-US'
-                  )}
+                  {toLocaleUpper(item.label, lang)}
                 </Text>
                 <Text
                   style={[
@@ -157,14 +190,11 @@ export default function ProfileScreen() {
                 ]}
               >
                 <Text style={[styles.reportBadgeText, { color: palette.primary }]}>
-                  {state.preferences.language === 'en'
-                    ? '🧾 WORRY REPORT CARD'
-                    : '🧾 KAYGI KARNESİ'}
+                  🧾 {toLocaleUpper(misc.worryReportTitle, lang)}
                 </Text>
               </View>
               <Text style={[styles.reportCountMono, { color: palette.success }]}>
-                {worryReport.totalWorriesSilenced}{' '}
-                {state.preferences.language === 'en' ? 'CLEARED' : 'BERTARAF'}
+                {worryReport.totalWorriesSilenced} ✓
               </Text>
             </View>
 
@@ -302,10 +332,114 @@ export default function ProfileScreen() {
 
             <View style={[styles.divider, { backgroundColor: palette.border }]} />
 
-            {/* Language */}
+            {/* Language (Collapsible 9-Language Accordion) */}
+            <View style={styles.settingBlock}>
+              <Pressable
+                onPress={() => {
+                  animateAccordion();
+                  setLangMenuOpen((v) => !v);
+                }}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: langMenuOpen }}
+                accessibilityLabel={`${t.profile.languageLabel}: ${currentLangMeta.nativeName}`}
+                style={({ pressed }) => [
+                  styles.accordionHeader,
+                  { opacity: pressed ? 0.78 : 1 },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.settingLabel,
+                    styles.accordionTitle,
+                    { color: palette.textSecondary },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {t.profile.languageLabel}
+                </Text>
+                <View style={styles.accordionRight}>
+                  <View
+                    style={[
+                      styles.accordionValuePill,
+                      {
+                        backgroundColor: palette.primarySoft,
+                        borderColor: palette.primarySoftStrong,
+                      },
+                    ]}
+                  >
+                    <Text style={styles.accordionPillEmoji}>
+                      {currentLangMeta.flag}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.accordionValueText,
+                        { color: palette.primary },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {currentLangMeta.nativeName}
+                    </Text>
+                  </View>
+                  <Ionicons
+                    name={langMenuOpen ? 'chevron-up' : 'chevron-down'}
+                    size={17}
+                    color={palette.textMuted}
+                  />
+                </View>
+              </Pressable>
+
+              {langMenuOpen ? (
+                <View style={styles.langGrid}>
+                  {SUPPORTED_LANGUAGES.map((item) => {
+                    const active = lang === item.code;
+                    return (
+                      <Pressable
+                        key={item.code}
+                        onPress={() => {
+                          animateAccordion();
+                          setLanguage(item.code);
+                          setLangMenuOpen(false);
+                        }}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: active }}
+                        accessibilityLabel={`${item.nativeName} (${item.shortCode})`}
+                        style={({ pressed }) => [
+                          styles.langGridTile,
+                          {
+                            backgroundColor: active
+                              ? palette.primary
+                              : palette.backgroundSoft,
+                            borderColor: active ? palette.primary : palette.border,
+                            opacity: pressed ? 0.85 : 1,
+                          },
+                        ]}
+                      >
+                        <Text style={styles.langFlag}>{item.flag}</Text>
+                        <Text
+                          style={[
+                            styles.langNativeName,
+                            {
+                              color: active ? palette.textOnPrimary : palette.text,
+                              fontFamily: active ? FONTS.bold : FONTS.semibold,
+                            },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {item.nativeName}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ) : null}
+            </View>
+
+            <View style={[styles.divider, { backgroundColor: palette.border }]} />
+
+            {/* Temperature Unit (°C / °F) */}
             <View style={styles.settingBlock}>
               <Text style={[styles.settingLabel, { color: palette.textSecondary }]}>
-                {t.profile.languageLabel}
+                {misc.temperatureUnitLabel}
               </Text>
               <View
                 style={[
@@ -315,15 +449,17 @@ export default function ProfileScreen() {
               >
                 {(
                   [
-                    { code: 'tr', label: 'Türkçe' },
-                    { code: 'en', label: 'English' },
+                    { unit: 'C' as const, label: '°C · Celsius' },
+                    { unit: 'F' as const, label: '°F · Fahrenheit' },
                   ] as const
-                ).map((item) => {
-                  const active = state.preferences.language === item.code;
+                ).map((opt) => {
+                  const active = tempUnit === opt.unit;
                   return (
                     <Pressable
-                      key={item.code}
-                      onPress={() => setLanguage(item.code)}
+                      key={opt.unit}
+                      onPress={() => setTemperatureUnit(opt.unit)}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: active }}
                       style={[
                         styles.segmentBtn,
                         active && { backgroundColor: palette.primary },
@@ -339,7 +475,7 @@ export default function ProfileScreen() {
                           },
                         ]}
                       >
-                        {item.label}
+                        {opt.label}
                       </Text>
                     </Pressable>
                   );
@@ -405,12 +541,63 @@ export default function ProfileScreen() {
 
             <View style={[styles.divider, { backgroundColor: palette.border }]} />
 
-            {/* Notification Sound Picker (Tap to Preview) */}
+            {/* Notification Sound Picker (Collapsible Accordion) */}
             <View style={styles.settingBlock}>
-              <Text style={[styles.settingLabel, { color: palette.textSecondary }]}>
-                {t.profile.soundSection}
-              </Text>
-              <SoundPickerGrid variant="full" />
+              <Pressable
+                onPress={() => {
+                  animateAccordion();
+                  setSoundMenuOpen((v) => !v);
+                }}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: soundMenuOpen }}
+                accessibilityLabel={`${t.profile.soundSection}: ${currentSoundLabels.label}`}
+                style={({ pressed }) => [
+                  styles.accordionHeader,
+                  { opacity: pressed ? 0.78 : 1 },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.settingLabel,
+                    styles.accordionTitle,
+                    { color: palette.textSecondary },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {t.profile.soundSection}
+                </Text>
+                <View style={styles.accordionRight}>
+                  <View
+                    style={[
+                      styles.accordionValuePill,
+                      {
+                        backgroundColor: palette.primarySoft,
+                        borderColor: palette.primarySoftStrong,
+                      },
+                    ]}
+                  >
+                    <Text style={styles.accordionPillEmoji}>
+                      {currentSoundPreset.emoji}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.accordionValueText,
+                        { color: palette.primary },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {currentSoundLabels.shortLabel}
+                    </Text>
+                  </View>
+                  <Ionicons
+                    name={soundMenuOpen ? 'chevron-up' : 'chevron-down'}
+                    size={17}
+                    color={palette.textMuted}
+                  />
+                </View>
+              </Pressable>
+
+              {soundMenuOpen ? <SoundPickerGrid variant="full" /> : null}
             </View>
 
             <View style={[styles.divider, { backgroundColor: palette.border }]} />
@@ -503,6 +690,8 @@ export default function ProfileScreen() {
               <Ionicons name="chevron-forward" size={16} color={palette.danger} />
             </Pressable>
           </View>
+
+          <BackupRestoreSection />
 
           <Text style={[styles.footerNote, { color: palette.textMuted }]}>
             {t.profile.footerNote}
@@ -811,5 +1000,66 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.medium,
     fontSize: 12.5,
     lineHeight: 17,
+  },
+  langGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+    marginTop: 4,
+  },
+  accordionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingVertical: 2,
+  },
+  accordionTitle: {
+    flex: 1,
+    flexShrink: 1,
+  },
+  accordionRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 0,
+  },
+  accordionValuePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    maxWidth: 165,
+  },
+  accordionPillEmoji: {
+    fontSize: 13,
+  },
+  accordionValueText: {
+    fontFamily: FONTS.bold,
+    fontSize: 12,
+    flexShrink: 1,
+  },
+  langGridTile: {
+    width: '31.5%',
+    flexGrow: 1,
+    minHeight: 40,
+    borderRadius: RADII.md,
+    borderWidth: 1.25,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  langFlag: {
+    fontSize: 14,
+  },
+  langNativeName: {
+    fontSize: 12,
+    flexShrink: 1,
   },
 });

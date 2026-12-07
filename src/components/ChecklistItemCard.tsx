@@ -25,6 +25,8 @@ import {
   isQuickMessageItem,
 } from '../domain/smartFeaturesLogic';
 import { getItemEmoji } from '../domain/wittyCopy';
+import { toLocaleUpper } from '../i18n/languages';
+import { getLocalePack } from '../i18n/localeRegistry';
 import {
   formatLocationSummary,
   isLocationCaptureItem,
@@ -145,6 +147,11 @@ export function ChecklistItemCard({
   return (
     <Pressable
       onPress={editOrderMode ? undefined : onToggle}
+      accessibilityRole={editOrderMode ? undefined : 'checkbox'}
+      accessibilityState={editOrderMode ? undefined : { checked }}
+      accessibilityLabel={`${getLocalizedItemTitle(item, lang)}${
+        item.isCritical ? `, ${criticalLabel}` : ''
+      }`}
       style={({ pressed }) => [
         styles.row,
         {
@@ -171,6 +178,33 @@ export function ChecklistItemCard({
 
       {/* Main item label & subtle secondary hint */}
       <View style={styles.itemBody}>
+        {!checked && isDynamic ? (
+          <View style={styles.eyebrowRow}>
+            <View
+              style={[
+                styles.microTag,
+                { backgroundColor: palette.primarySoftStrong },
+              ]}
+            >
+              <Text style={[styles.microTagText, { color: palette.primary }]}>
+                {toLocaleUpper(smartTagLabel, lang)}
+              </Text>
+            </View>
+            {item.isCritical ? (
+              <View
+                style={[
+                  styles.microTag,
+                  { backgroundColor: palette.dangerSoft },
+                ]}
+              >
+                <Text style={[styles.microTagText, { color: palette.danger }]}>
+                  {toLocaleUpper(criticalLabel, lang)}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
         <Text
           style={[
             styles.itemTitle,
@@ -221,7 +255,7 @@ export function ChecklistItemCard({
               numberOfLines={1}
             >
               {formatLocationSummary(staleParkingLocation)} ·{' '}
-              {lang === 'en' ? 'Open map ↗' : 'Haritada aç ↗'}
+              {getLocalePack(lang).dynamic.misc.openMap}
             </Text>
           </Pressable>
         ) : null}
@@ -230,7 +264,7 @@ export function ChecklistItemCard({
           <View style={styles.locStatusRow}>
             <ActivityIndicator size="small" color={palette.primary} />
             <Text style={[styles.locStatusText, { color: palette.primary }]}>
-              {lang === 'en' ? 'Saving parking GPS...' : 'Park konumu kaydediliyor...'}
+              {getLocalePack(lang).dynamic.misc.savingParkingGps}
             </Text>
           </View>
         ) : checked && entry?.location ? (
@@ -255,7 +289,7 @@ export function ChecklistItemCard({
               numberOfLines={1}
             >
               {formatLocationSummary(entry.location)} ·{' '}
-              {lang === 'en' ? 'Open map ↗' : 'Haritada aç ↗'}
+              {getLocalePack(lang).dynamic.misc.openMap}
             </Text>
           </Pressable>
         ) : checked &&
@@ -281,12 +315,8 @@ export function ChecklistItemCard({
               numberOfLines={1}
             >
               {entry.locationStatus === 'denied'
-                ? lang === 'en'
-                  ? 'Location permission needed · Retry'
-                  : 'Konum izni gerekli · Tekrar dene'
-                : lang === 'en'
-                  ? 'Could not get GPS · Retry'
-                  : 'Konum alınamadı · Tekrar dene'}
+                ? getLocalePack(lang).dynamic.misc.locationDeniedRetry
+                : getLocalePack(lang).dynamic.misc.locationErrorRetry}
             </Text>
           </Pressable>
         ) : null}
@@ -326,7 +356,7 @@ export function ChecklistItemCard({
               numberOfLines={1}
             >
               {reminderBadge ??
-                (lang === 'en' ? 'Set hourly reminder' : 'Saatlik hatırlatma kur')}
+                getLocalePack(lang).dynamic.misc.setHourlyReminder}
             </Text>
           </Pressable>
         ) : null}
@@ -372,11 +402,9 @@ export function ChecklistItemCard({
             >
               {hasRunningCountdown
                 ? `${formatCountdownRemaining(remainingCountdownMs, lang)} ${
-                    lang === 'en' ? 'left' : 'kaldı'
+                    getLocalePack(lang).dynamic.misc.countdownLeft
                   }`
-                : lang === 'en'
-                  ? 'Set timer'
-                  : 'Geri sayım kur'}
+                : getLocalePack(lang).dynamic.misc.setTimer}
             </Text>
           </Pressable>
         ) : null}
@@ -406,7 +434,7 @@ export function ChecklistItemCard({
               style={[styles.locChipText, { color: palette.primary }]}
               numberOfLines={1}
             >
-              {lang === 'en' ? 'Send quick text' : 'Tek tık mesaj at'}
+              {getLocalePack(lang).dynamic.misc.sendQuickText}
             </Text>
           </Pressable>
         ) : null}
@@ -490,7 +518,7 @@ export function ChecklistItemCard({
         </View>
       ) : (
         <View style={styles.rightCluster}>
-          {!checked && item.isCritical ? (
+          {!checked && !isDynamic && item.isCritical ? (
             <View
               style={[
                 styles.microTag,
@@ -498,20 +526,7 @@ export function ChecklistItemCard({
               ]}
             >
               <Text style={[styles.microTagText, { color: palette.danger }]}>
-                {criticalLabel.toLocaleUpperCase(lang === 'tr' ? 'tr-TR' : 'en-US')}
-              </Text>
-            </View>
-          ) : null}
-
-          {!checked && isDynamic ? (
-            <View
-              style={[
-                styles.microTag,
-                { backgroundColor: palette.primarySoftStrong },
-              ]}
-            >
-              <Text style={[styles.microTagText, { color: palette.primary }]}>
-                {smartTagLabel.toLocaleUpperCase(lang === 'tr' ? 'tr-TR' : 'en-US')}
+                {toLocaleUpper(criticalLabel, lang)}
               </Text>
             </View>
           ) : null}
@@ -533,6 +548,7 @@ export function ChecklistItemCard({
             <Pressable
               onPress={onDismissWeather}
               hitSlop={10}
+              accessibilityRole="button"
               accessibilityLabel={dismissLabel}
               style={[
                 styles.iconMiniBtn,
@@ -603,6 +619,12 @@ const styles = StyleSheet.create({
   itemBody: {
     flex: 1,
     gap: 2,
+  },
+  eyebrowRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginBottom: 2,
   },
   itemTitle: {
     fontSize: 14.5,

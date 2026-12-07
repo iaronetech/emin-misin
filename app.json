@@ -14,11 +14,23 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.iaronetech.eminmisin",
       "infoPlist": {
+        "CFBundleAllowMixedLocalizations": true,
         "NSCameraUsageDescription": "Evden çıkmadan önce kapı veya ocak için isteğe bağlı fotoğraf kanıtı çekmek için kamera erişimi kullanılır.",
         "NSPhotoLibraryUsageDescription": "Kontrol kaydına isteğe bağlı fotoğraf kanıtı eklemek için galeri erişimi kullanılır.",
-        "NSLocationWhenInUseUsageDescription": "Ev konumunuzu ve bulunduğunuz yerin hava durumunu almak için konum erişimi kullanılır.",
+        "NSLocationWhenInUseUsageDescription": "Ev konumunuzu, park yerinizi ve bulunduğunuz yerin hava durumunu almak için konum erişimi kullanılır.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "Evden ayrıldığınızda kontrol hatırlatması göndermek ve eve döndüğünüzde listenizi sıfırlamak için konum erişimi kullanılır."
       }
+    },
+    "locales": {
+      "tr": "./locales/tr.json",
+      "en": "./locales/en.json",
+      "de": "./locales/de.json",
+      "ja": "./locales/ja.json",
+      "es": "./locales/es.json",
+      "fr": "./locales/fr.json",
+      "ko": "./locales/ko.json",
+      "pt": "./locales/pt.json",
+      "it": "./locales/it.json"
     },
     "android": {
       "package": "com.eminmisin.app",
@@ -66,6 +78,7 @@
             "./assets/sounds/soft_chime.wav",
             "./assets/sounds/door_lock.wav",
             "./assets/sounds/cat_meow.wav",
+            "./assets/sounds/dog_bark.wav",
             "./assets/sounds/keys_jingle.wav",
             "./assets/sounds/door_knock.wav",
             "./assets/sounds/rain_drop.wav",
@@ -74,7 +87,17 @@
             "./assets/sounds/car_beep.wav",
             "./assets/sounds/pill_shake.wav",
             "./assets/sounds/power_switch.wav",
-            "./assets/sounds/timer_ding.wav"
+            "./assets/sounds/timer_ding.wav",
+            "./assets/sounds/card_beep.wav",
+            "./assets/sounds/zipper_zip.wav",
+            "./assets/sounds/perfume_spritz.wav",
+            "./assets/sounds/message_pop.wav",
+            "./assets/sounds/cabin_chime.wav",
+            "./assets/sounds/earbud_connect.wav",
+            "./assets/sounds/paper_stamp.wav",
+            "./assets/sounds/bike_bell.wav",
+            "./assets/sounds/coffee_pour.wav",
+            "./assets/sounds/sparkle_shing.wav"
           ]
         }
       ],

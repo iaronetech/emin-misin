@@ -3,8 +3,11 @@ import type {
   Language,
   SavedLocationProof,
   SmartAlertKind,
+  TemperatureUnit,
   WeatherForecastSnapshot,
 } from '../types/models';
+import { formatTemperature } from '../i18n/languages.ts';
+import { getLocalePack } from '../i18n/localeRegistry.ts';
 
 export interface SmartContextInput {
   now: Date;
@@ -15,6 +18,8 @@ export interface SmartContextInput {
   lastParkedLocation: SavedLocationProof | null;
   dismissedIds?: string[];
   simulatedKind?: SmartAlertKind | null;
+  language?: Language;
+  tempUnit?: TemperatureUnit;
 }
 
 /** Extracts "HH:MM" from an ISO timestamp like "2026-12-08T17:38" or Date ISO. */
@@ -49,18 +54,19 @@ function formatParkingAgeLabel(
   now: Date,
   lang: Language
 ): string {
+  const ageCopy = getLocalePack(lang).dynamic.parkingAge;
   const parkedMs = new Date(parkedAtIso).getTime();
   if (!Number.isFinite(parkedMs)) {
-    return lang === 'en' ? 'earlier' : 'daha önce';
+    return ageCopy.earlier;
   }
   const diffHours = Math.max(1, Math.round((now.getTime() - parkedMs) / 3_600_000));
   const parkedDate = new Date(parkedMs);
   const hh = String(parkedDate.getHours()).padStart(2, '0');
   const mm = String(parkedDate.getMinutes()).padStart(2, '0');
   if (parkedDate.toDateString() !== now.toDateString()) {
-    return lang === 'en' ? `yesterday ${hh}:${mm}` : `dün ${hh}:${mm}`;
+    return ageCopy.yesterday(`${hh}:${mm}`);
   }
-  return lang === 'en' ? `${diffHours}h ago (${hh}:${mm})` : `${diffHours} sa önce (${hh}:${mm})`;
+  return ageCopy.hoursAgo(diffHours, `${hh}:${mm}`);
 }
 
 /**
@@ -78,8 +84,12 @@ export function deriveSmartContextAlerts(input: SmartContextInput): ChecklistIte
     lastParkedLocation,
     dismissedIds = [],
     simulatedKind = null,
+    language = 'tr',
+    tempUnit = 'C',
   } = input;
 
+  const dyn = getLocalePack(language).dynamic;
+  const enDyn = getLocalePack('en').dynamic;
   const alerts: ChecklistItem[] = [];
 
   // 1. Live low battery (<= 45% and not plugged in)
@@ -89,14 +99,16 @@ export function deriveSmartContextAlerts(input: SmartContextInput): ChecklistIte
     (batteryPercent !== null && batteryPercent <= 45 && !isCharging)
   ) {
     const pct = isSimBattery ? 28 : Math.round(batteryPercent ?? 28);
+    const c = dyn.batteryLow(pct);
+    const ce = enDyn.batteryLow(pct);
     alerts.push({
       id: 'smart-battery-low',
-      title: `Telefonun %${pct} şarjda — powerbank veya kablo aldın mı?`,
-      titleEn: `Phone at ${pct}% battery — grabbed a powerbank or cable?`,
-      subtitle: `Canlı pil %${pct}`,
-      subtitleEn: `Live battery ${pct}%`,
-      pastLabel: 'Powerbank / şarj kablosu alındı',
-      pastLabelEn: 'Powerbank / cable packed',
+      title: c.title,
+      titleEn: ce.title,
+      subtitle: c.subtitle,
+      subtitleEn: ce.subtitle,
+      pastLabel: c.pastLabel,
+      pastLabelEn: ce.pastLabel,
       icon: 'battery-charging-outline',
       isCritical: pct <= 25,
       enabled: true,
@@ -121,14 +133,16 @@ export function deriveSmartContextAlerts(input: SmartContextInput): ChecklistIte
     }
   }
   if (sunsetTriggered) {
+    const c = dyn.sunsetApproaching(sunsetLabel);
+    const ce = enDyn.sunsetApproaching(sunsetLabel);
     alerts.push({
       id: 'smart-sunset-approaching',
-      title: `Hava ${sunsetLabel}’te kararıyor — anahtarın, ışığın ve dönüş planın tamam mı?`,
-      titleEn: `Sunset at ${sunsetLabel} — keys, lights & return plan ready?`,
-      subtitle: `Gün batımı ${sunsetLabel}`,
-      subtitleEn: `Sunset ${sunsetLabel}`,
-      pastLabel: 'Akşam / gün batımı hazırlığı tamam',
-      pastLabelEn: 'Sunset prep checked',
+      title: c.title,
+      titleEn: ce.title,
+      subtitle: c.subtitle,
+      subtitleEn: ce.subtitle,
+      pastLabel: c.pastLabel,
+      pastLabelEn: ce.pastLabel,
       icon: 'partly-sunny-outline',
       isCritical: false,
       enabled: true,
@@ -141,14 +155,16 @@ export function deriveSmartContextAlerts(input: SmartContextInput): ChecklistIte
   // 3. Sunday evening ("Pazar Akşamı Kalkanı" — Sunday >= 18:00)
   const isSimSunday = simulatedKind === 'sunday-evening';
   if (isSimSunday || (now.getDay() === 0 && now.getHours() >= 18)) {
+    const c = dyn.sundayEvening();
+    const ce = enDyn.sundayEvening();
     alerts.push({
       id: 'smart-sunday-evening',
-      title: 'Yarın Pazartesi — sabah alarmın, kıyafetin ve çantan hazır mı?',
-      titleEn: 'Monday tomorrow — alarm, outfit & bag all ready?',
-      subtitle: 'Pazar akşamı kalkanı',
-      subtitleEn: 'Sunday evening shield',
-      pastLabel: 'Pazartesi hazırlığı tamam',
-      pastLabelEn: 'Monday prep ready',
+      title: c.title,
+      titleEn: ce.title,
+      subtitle: c.subtitle,
+      subtitleEn: ce.subtitle,
+      pastLabel: c.pastLabel,
+      pastLabelEn: ce.pastLabel,
       icon: 'alarm-outline',
       isCritical: false,
       enabled: true,
@@ -161,14 +177,16 @@ export function deriveSmartContextAlerts(input: SmartContextInput): ChecklistIte
   const isSimMonthEnd = simulatedKind === 'month-end-bills';
   const daysLeft = getDaysRemainingInMonth(now);
   if (isSimMonthEnd || now.getDate() === 1 || daysLeft <= 2) {
+    const c = dyn.monthEndBills();
+    const ce = enDyn.monthEndBills();
     alerts.push({
       id: 'smart-month-end-bills',
-      title: 'Ay sonu geldi — son günü yaklaşan fatura / kira var mı?',
-      titleEn: 'Month-end check — any bill or rent due soon?',
-      subtitle: 'Ay sonu ödeme radarı',
-      subtitleEn: 'Month-end bill radar',
-      pastLabel: 'Ay sonu ödemeleri kontrol edildi',
-      pastLabelEn: 'Month-end bills checked',
+      title: c.title,
+      titleEn: ce.title,
+      subtitle: c.subtitle,
+      subtitleEn: ce.subtitle,
+      pastLabel: c.pastLabel,
+      pastLabelEn: ce.pastLabel,
       icon: 'cash-outline',
       isCritical: true,
       enabled: true,
@@ -183,14 +201,16 @@ export function deriveSmartContextAlerts(input: SmartContextInput): ChecklistIte
   const minute = now.getMinutes();
   const isLateHour = (hour === 22 && minute >= 30) || hour >= 23 || hour < 4;
   if (isSimLateNight || (isLateHour && activeScenarioId !== 'before-bed')) {
+    const c = dyn.lateNight();
+    const ce = enDyn.lateNight();
     alerts.push({
       id: 'smart-late-night',
-      title: 'Saat geç oldu — kapı, ocak ve alarm tamam mı?',
-      titleEn: 'Getting late — door, stove & alarm all set?',
-      subtitle: 'Gece güvenlik özeti',
-      subtitleEn: 'Late-night safety sweep',
-      pastLabel: 'Gece güvenlik kontrolü tamam',
-      pastLabelEn: 'Late-night sweep done',
+      title: c.title,
+      titleEn: ce.title,
+      subtitle: c.subtitle,
+      subtitleEn: ce.subtitle,
+      pastLabel: c.pastLabel,
+      pastLabelEn: ce.pastLabel,
       icon: 'moon-outline',
       isCritical: true,
       enabled: true,
@@ -209,20 +229,22 @@ export function deriveSmartContextAlerts(input: SmartContextInput): ChecklistIte
     }
   }
   if (staleParkingTriggered) {
-    const ageTr = lastParkedLocation
-      ? formatParkingAgeLabel(lastParkedLocation.capturedAt, now, 'tr')
-      : 'dün 19:40';
+    const ageLoc = lastParkedLocation
+      ? formatParkingAgeLabel(lastParkedLocation.capturedAt, now, language)
+      : dyn.parkingAge.yesterday('19:40');
     const ageEn = lastParkedLocation
       ? formatParkingAgeLabel(lastParkedLocation.capturedAt, now, 'en')
-      : 'yesterday 19:40';
+      : enDyn.parkingAge.yesterday('19:40');
+    const c = dyn.staleParking(ageLoc);
+    const ce = enDyn.staleParking(ageEn);
     alerts.push({
       id: 'smart-stale-parking',
-      title: `Arabayı ${ageTr} park etmiştin — hâlâ orada mı?`,
-      titleEn: `You parked ${ageEn} — car still at that spot?`,
-      subtitle: 'Kayıtlı park konumu',
-      subtitleEn: 'Saved parking memory',
-      pastLabel: 'Park konumu doğrulandı',
-      pastLabelEn: 'Parking spot confirmed',
+      title: c.title,
+      titleEn: ce.title,
+      subtitle: c.subtitle,
+      subtitleEn: ce.subtitle,
+      pastLabel: c.pastLabel,
+      pastLabelEn: ce.pastLabel,
       icon: 'car-outline',
       isCritical: false,
       enabled: true,
@@ -241,18 +263,17 @@ export function deriveSmartContextAlerts(input: SmartContextInput): ChecklistIte
   if (isSimTomorrowRain || harshTomorrow) {
     const pct = isSimTomorrowRain ? 80 : Math.round(tomorrowPrecip);
     const rainFocus = isSimTomorrowRain || tomorrowPrecip >= 55;
+    const minStr = formatTemperature(tomorrowMin ?? 2, tempUnit);
+    const c = dyn.tomorrowWeather(pct, rainFocus, minStr);
+    const ce = enDyn.tomorrowWeather(pct, rainFocus, minStr);
     alerts.push({
       id: 'smart-tomorrow-rain',
-      title: rainFocus
-        ? `Yarın sabah %${pct} yağış var — şemsiye ve botu şimdiden kapı önüne koy!`
-        : `Yarın sabah ${tomorrowMin}°C — kalın mont ve eldiveni şimdiden hazırla!`,
-      titleEn: rainFocus
-        ? `${pct}% rain tomorrow morning — set umbrella & boots by the door!`
-        : `${tomorrowMin}°C tomorrow morning — lay out warm coat & gloves tonight!`,
-      subtitle: rainFocus ? `Yarın %${pct} yağış` : `Yarın sabah ${tomorrowMin}°C`,
-      subtitleEn: rainFocus ? `${pct}% rain tomorrow` : `${tomorrowMin}°C tomorrow`,
-      pastLabel: 'Yarınki hava hazırlığı tamam',
-      pastLabelEn: 'Tomorrow’s weather gear ready',
+      title: c.title,
+      titleEn: ce.title,
+      subtitle: c.subtitle,
+      subtitleEn: ce.subtitle,
+      pastLabel: c.pastLabel,
+      pastLabelEn: ce.pastLabel,
       icon: rainFocus ? 'rainy-outline' : 'snow-outline',
       isCritical: false,
       enabled: true,
@@ -262,4 +283,28 @@ export function deriveSmartContextAlerts(input: SmartContextInput): ChecklistIte
   }
 
   return alerts.filter((item) => !dismissedIds.includes(item.id));
+}
+
+/**
+ * Prioritizes dynamic live alerts (critical first, preserving weather/smart order)
+ * and splits them into the top `maxVisible` shown directly on Home plus overflow items
+ * tucked behind a 1-tap "+N canlı uyarı daha" chip so core items stay immediately reachable.
+ */
+export function partitionDynamicAlerts(
+  weatherItems: ChecklistItem[],
+  smartAlertItems: ChecklistItem[],
+  maxVisible = 2
+): { visible: ChecklistItem[]; overflow: ChecklistItem[] } {
+  const combined = [...weatherItems, ...smartAlertItems];
+  if (combined.length <= maxVisible) {
+    return { visible: combined, overflow: [] };
+  }
+  const criticalFirst = [
+    ...combined.filter((it) => it.isCritical),
+    ...combined.filter((it) => !it.isCritical),
+  ];
+  return {
+    visible: criticalFirst.slice(0, maxVisible),
+    overflow: criticalFirst.slice(maxVisible),
+  };
 }

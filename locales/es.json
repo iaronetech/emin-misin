@@ -1,0 +1,12 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "¿Todo listo?",
+    "NSCameraUsageDescription": "La cámara se usa para tomar fotos opcionales como prueba de la puerta o la estufa antes de salir.",
+    "NSPhotoLibraryUsageDescription": "El acceso a fotos se usa para adjuntar pruebas visuales opcionales a tu lista.",
+    "NSLocationWhenInUseUsageDescription": "La ubicación se usa para guardar dónde aparcaste, definir tu casa y consultar el clima local.",
+    "NSLocationAlwaysAndWhenInUseUsageDescription": "La ubicación en segundo plano te recuerda revisar al salir de casa y reinicia tu lista al regresar."
+  },
+  "android": {
+    "app_name": "¿Todo listo?"
+  }
+}

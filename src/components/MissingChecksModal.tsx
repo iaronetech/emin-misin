@@ -1,6 +1,8 @@
 import React from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { getItemEmoji } from '../domain/wittyCopy';
+import { toLocaleUpper } from '../i18n/languages';
+import { resolveLocalizedItemTitle } from '../i18n/localeRegistry';
 import { useApp } from '../store/AppContext';
 import { cardShadow, FONTS, RADII } from '../theme/tokens';
 import type { MissedCheck } from '../types/models';
@@ -20,7 +22,7 @@ export function MissingChecksModal({
   onSave,
 }: MissingChecksModalProps) {
   const { palette, t, state } = useApp();
-  const en = state.preferences.language === 'en';
+  const lang = state.preferences.language;
   const sorted = [...missed].sort((a, b) => Number(b.isCritical) - Number(a.isCritical));
 
   return (
@@ -43,7 +45,7 @@ export function MissingChecksModal({
             ]}
           >
             <Text style={[styles.monoTagText, { color: palette.danger }]}>
-              {en ? 'INCOMPLETE CHECK' : 'EKSİK KONTROL'}
+              {toLocaleUpper(t.home.partialTitle, lang)}
             </Text>
           </View>
 
@@ -81,12 +83,16 @@ export function MissingChecksModal({
                     },
                   ]}
                 >
-                  {en && m.titleEn ? m.titleEn : m.title} {getItemEmoji(m)}
+                  {resolveLocalizedItemTitle(
+                    { id: m.itemId, title: m.title, titleEn: m.titleEn },
+                    lang
+                  )}{' '}
+                  {getItemEmoji(m)}
                 </Text>
                 {m.isCritical ? (
                   <View style={[styles.critPill, { backgroundColor: palette.dangerSoft }]}>
                     <Text style={[styles.critText, { color: palette.danger }]}>
-                      {t.home.criticalBadge.toLocaleUpperCase(en ? 'en-US' : 'tr-TR')}
+                      {toLocaleUpper(t.home.criticalBadge, lang)}
                     </Text>
                   </View>
                 ) : null}

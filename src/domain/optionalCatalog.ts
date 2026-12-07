@@ -642,7 +642,7 @@ export const BUILT_IN_OPTIONAL_CATALOG: OptionalCatalogItem[] = [
     title: 'Havalandırma sonrası pencereyi kapattın mı?',
     titleEn: 'Closed the window after airing out?',
     subtitle: 'Beş dakika havalandıralım deyip akşama kadar açık unutma.',
-    subtitleEn: 'Classic Stoßlüften trap — make sure you shut it back.',
+    subtitleEn: '“Just five minutes of fresh air” — make sure you shut it back.',
     pastLabel: 'Havalandırma penceresi kapatıldı',
     pastLabelEn: 'Airing window closed',
     icon: 'cloudy-outline',
@@ -902,7 +902,7 @@ export const BUILT_IN_OPTIONAL_CATALOG: OptionalCatalogItem[] = [
     id: 'opt-earthquake-kit',
     category: 'home-safety',
     title: 'Acil durum / deprem çantası erişilebilir ve güncel mi?',
-    titleEn: 'Emergency / earthquake kit accessible & fresh?',
+    titleEn: 'Emergency kit (flashlight, water & powerbank) ready?',
     subtitle: 'Su, fener ve yedek powerbank her an hazır dursun.',
     subtitleEn: 'Water, flashlight & backup battery ready if ever needed.',
     pastLabel: 'Acil durum çantası kontrol edildi',
@@ -1119,13 +1119,56 @@ export function toggleCatalogItemInScenario(
 }
 
 /**
- * Normalizes Turkish and Latin characters for accent-insensitive search matching
- * (e.g. "istanbulkart" matches "İstanbulkart", "utu" matches "Ütü", "kapi" matches "Kapı").
+ * Maps scenario-specific built-in items to their optional-catalog twins so the
+ * Customize modal never offers a duplicate copy when that scenario already includes it.
+ */
+const SCENARIO_TO_OPTIONAL_TWIN: Record<string, string[]> = {
+  'evt-gift-envelope': ['opt-event-gift-envelope'],
+  'evt-ticket-qr': ['opt-event-ticket-qr'],
+  'exm-entry-id': ['opt-exam-docs-id'],
+  'exm-phone-silent': ['opt-phone-silent-meeting'],
+  'work-headphones': ['opt-headphones'],
+  'flt-headphones': ['opt-headphones'],
+  'visit-socks': ['opt-clean-socks'],
+  'visit-perfume': ['opt-perfume-deo'],
+  'visit-message': ['opt-check-in-message'],
+  'bike-gear': ['opt-bike-lock-helmet'],
+};
+
+export function getShadowedCatalogIdsForScenario(
+  scenarioItems: Pick<ChecklistItem, 'id' | 'enabled'>[]
+): Set<string> {
+  const shadowed = new Set<string>();
+  const enabledIds = new Set(
+    scenarioItems.filter((it) => it.enabled).map((it) => it.id)
+  );
+  for (const item of scenarioItems) {
+    const twins = SCENARIO_TO_OPTIONAL_TWIN[item.id];
+    if (!twins) continue;
+    for (const twinId of twins) {
+      // Only hide the optional twin if the user has not explicitly enabled it themselves
+      if (!enabledIds.has(twinId)) {
+        shadowed.add(twinId);
+      }
+    }
+  }
+  return shadowed;
+}
+
+/**
+ * Normalizes Turkish, German, French, and general Latin characters for accent- and
+ * case-insensitive search matching across all 9 locales
+ * (e.g. "IRON" -> "iron", "istanbulkart" -> "istanbulkart", "stossluften" -> "stossluften").
  */
 export function normalizeSearchText(text: string): string {
   return text
-    .toLocaleLowerCase('tr-TR')
+    .replace(/İ/g, 'i')
+    .replace(/I/g, 'i')
     .replace(/ı/g, 'i')
+    .replace(/ß/g, 'ss')
+    .replace(/œ/gi, 'oe')
+    .replace(/æ/gi, 'ae')
+    .toLowerCase()
     .replace(/ğ/g, 'g')
     .replace(/ü/g, 'u')
     .replace(/ş/g, 's')

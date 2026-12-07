@@ -11,6 +11,14 @@ import type {
   PhotoRetentionDays,
   Scenario,
 } from '../types/models';
+import { getLocaleTag } from '../i18n/languages.ts';
+import {
+  getLocalePack,
+  resolveLocalizedItemSubtitle,
+  resolveLocalizedItemTitle,
+  resolveLocalizedPastLabel,
+  resolveLocalizedScenarioName,
+} from '../i18n/localeRegistry.ts';
 
 export const RECENT_CHECK_WINDOW_MINUTES = 20;
 
@@ -22,28 +30,27 @@ export function formatLocalDateKey(date: Date = new Date()): string {
 }
 
 export function getLocalizedScenarioName(scenario: Scenario, language: Language): string {
-  if (language === 'en' && scenario.nameEn) return scenario.nameEn;
-  return scenario.name;
+  return resolveLocalizedScenarioName(scenario, language);
 }
 
 export function getLocalizedItemTitle(item: ChecklistItem, language: Language): string {
-  if (language === 'en' && item.titleEn) return item.titleEn;
-  return item.title;
+  return resolveLocalizedItemTitle(item, language);
 }
 
 export function getLocalizedItemSubtitle(item: ChecklistItem, language: Language): string {
-  if (language === 'en' && item.subtitleEn) return item.subtitleEn;
-  return item.subtitle;
+  return resolveLocalizedItemSubtitle(item, language);
 }
 
 export function getLocalizedPastLabel(
-  item: Pick<ChecklistItem, 'pastLabel' | 'pastLabelEn' | 'title' | 'titleEn'>,
+  item: Pick<ChecklistItem, 'pastLabel' | 'pastLabelEn' | 'title' | 'titleEn'> & {
+    id?: string;
+    itemId?: string;
+    isWeatherSuggestion?: boolean;
+    isSmartAlert?: boolean;
+  },
   language: Language
 ): string {
-  if (language === 'en') {
-    return item.pastLabelEn || item.titleEn || item.pastLabel || item.title;
-  }
-  return item.pastLabel || item.title;
+  return resolveLocalizedPastLabel(item, language);
 }
 
 export function formatTimeHHMM(isoString: string): string {
@@ -109,7 +116,12 @@ export function isSessionComplete(session: CheckSession): boolean {
 export function formatMissedTitles(session: CheckSession, language: Language): string {
   return [...(session.missed ?? [])]
     .sort((a, b) => Number(b.isCritical) - Number(a.isCritical))
-    .map((m) => (language === 'en' && m.titleEn ? m.titleEn : m.title))
+    .map((m) =>
+      resolveLocalizedItemTitle(
+        { id: m.itemId, title: m.title, titleEn: m.titleEn },
+        language
+      )
+    )
     .join(' • ');
 }
 
@@ -195,6 +207,24 @@ export function buildGeofenceNotificationCopy(
   tone: NotificationTone,
   seed: number = Date.now()
 ): { title: string; body: string } {
+  if (language !== 'tr' && language !== 'en') {
+    const pack = getLocalePack(language);
+    if (decision.kind === 'partial' && decision.lastSession) {
+      const missed = formatMissedTitles(decision.lastSession, language);
+      return {
+        title: `${pack.ui.appName} 👀`,
+        body: pack.ui.home.missedLabel(missed),
+      };
+    }
+    const checked = decision.kind === 'reassure' && Boolean(decision.lastSession);
+    const timeStr = decision.lastSession
+      ? formatTimeHHMM(decision.lastSession.completedAt)
+      : null;
+    const count = decision.lastSession?.events.length ?? 0;
+    const missedLen = decision.lastSession?.missed?.length ?? 0;
+    return pack.dynamic.geofenceCopy(tone, checked, timeStr, count, count + missedLen);
+  }
+
   const appTitle = language === 'en' ? 'Are You Sure?' : 'Emin misin?';
   const pick = <T,>(arr: T[]): T => arr[Math.abs(seed) % arr.length];
 
@@ -422,7 +452,7 @@ export function groupSessionsByDay(
     map.set(key, existing);
   }
 
-  const locale = language === 'en' ? 'en-US' : 'tr-TR';
+  const locale = getLocaleTag(language);
   const result: HistoryDayGroup[] = [];
 
   for (const [dateKey, daySessions] of map.entries()) {

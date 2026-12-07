@@ -22,6 +22,7 @@ import { useFonts } from 'expo-font';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AppErrorBoundary } from '../src/components/AppErrorBoundary';
 import { InAppNotificationBanner } from '../src/components/InAppNotificationBanner';
 import { LaunchSplashOverlay } from '../src/components/LaunchSplashOverlay';
 import { AppProvider, useApp } from '../src/store/AppContext';
@@ -128,9 +129,11 @@ function RootNavigator() {
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
-      <AppProvider>
-        <RootNavigator />
-      </AppProvider>
+      <AppErrorBoundary>
+        <AppProvider>
+          <RootNavigator />
+        </AppProvider>
+      </AppErrorBoundary>
     </SafeAreaProvider>
   );
 }

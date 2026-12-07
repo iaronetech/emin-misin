@@ -1,4 +1,5 @@
 import type { Language, SavedLocationProof } from '../types/models';
+import { getExtraLocaleCopy } from '../i18n/extraLocaleCopy.ts';
 
 export const PARKING_ITEM_ID = 'opt-car-parked-location';
 
@@ -30,7 +31,7 @@ export function buildParkingMapUrl(
   const lat = loc.latitude.toFixed(6);
   const lng = loc.longitude.toFixed(6);
   const queryLabel = encodeURIComponent(
-    loc.label?.trim() || (lang === 'en' ? 'Parked Car' : 'Park Konumu')
+    loc.label?.trim() || getExtraLocaleCopy(lang).parkedCarLabel
   );
 
   if (platform === 'ios') {

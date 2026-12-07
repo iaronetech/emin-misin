@@ -1,9 +1,16 @@
 import type {
   ChecklistItem,
   Language,
+  TemperatureUnit,
   WeatherForecastSnapshot,
   WeatherSuggestionKind,
 } from '../types/models';
+import {
+  formatTemperature,
+  formatTemperatureDelta,
+  formatWindSpeed,
+} from '../i18n/languages.ts';
+import { getLocalePack } from '../i18n/localeRegistry.ts';
 
 const RAIN_WEATHER_CODES = new Set([
   51, 53, 55, 56, 57, // Drizzle
@@ -44,10 +51,14 @@ const STORM_WEATHER_CODES = new Set([95, 96, 99]);
  */
 export function deriveWeatherSuggestions(
   forecast: WeatherForecastSnapshot | null,
-  dismissedIds: string[] = []
+  dismissedIds: string[] = [],
+  language: Language = 'tr',
+  tempUnit: TemperatureUnit = 'C'
 ): ChecklistItem[] {
   if (!forecast) return [];
 
+  const dyn = getLocalePack(language).dynamic;
+  const enDyn = getLocalePack('en').dynamic;
   const suggestions: ChecklistItem[] = [];
   const rainLikely =
     forecast.precipProbabilityMax >= 40 ||
@@ -57,14 +68,16 @@ export function deriveWeatherSuggestions(
 
   if (rainLikely) {
     const pct = Math.round(forecast.precipProbabilityMax);
+    const c = dyn.rainUmbrella(pct);
+    const ce = enDyn.rainUmbrella(pct);
     suggestions.push({
       id: 'weather-rain-umbrella',
-      title: 'Şemsiyeni aldın mı?',
-      titleEn: 'Did you grab your umbrella?',
-      subtitle: `Bugün %${pct} yağış görünüyor`,
-      subtitleEn: `${pct}% chance of rain today`,
-      pastLabel: 'Şemsiye alındı',
-      pastLabelEn: 'Umbrella taken',
+      title: c.title,
+      titleEn: ce.title,
+      subtitle: c.subtitle,
+      subtitleEn: ce.subtitle,
+      pastLabel: c.pastLabel,
+      pastLabelEn: ce.pastLabel,
       icon: 'umbrella-outline',
       isCritical: false,
       enabled: true,
@@ -72,14 +85,16 @@ export function deriveWeatherSuggestions(
       weatherKind: 'rain',
     });
 
+    const cl = dyn.rainLaundry(pct);
+    const cle = enDyn.rainLaundry(pct);
     suggestions.push({
       id: 'weather-rain-laundry',
-      title: 'Balkondaki çamaşırları içeri aldın mı?',
-      titleEn: 'Brought in the balcony laundry?',
-      subtitle: `%${pct} yağış ihtimali`,
-      subtitleEn: `${pct}% rain expected`,
-      pastLabel: 'Balkon çamaşırları içeri alındı',
-      pastLabelEn: 'Balcony laundry brought inside',
+      title: cl.title,
+      titleEn: cle.title,
+      subtitle: cl.subtitle,
+      subtitleEn: cle.subtitle,
+      pastLabel: cl.pastLabel,
+      pastLabelEn: cle.pastLabel,
       icon: 'shirt-outline',
       isCritical: false,
       enabled: true,
@@ -89,14 +104,16 @@ export function deriveWeatherSuggestions(
   }
 
   if (stormLikely) {
+    const c = dyn.stormPlugs();
+    const ce = enDyn.stormPlugs();
     suggestions.push({
       id: 'weather-storm-plugs',
-      title: 'Fırtına geliyor — fişler ve balkon eşyaları güvende mi?',
-      titleEn: 'Storm ahead — plugs & balcony gear secure?',
-      subtitle: 'Gökgürültülü fırtına uyarısı',
-      subtitleEn: 'Thunderstorm alert today',
-      pastLabel: 'Fırtına öncesi ev güvene alındı',
-      pastLabelEn: 'Home secured for storm',
+      title: c.title,
+      titleEn: ce.title,
+      subtitle: c.subtitle,
+      subtitleEn: ce.subtitle,
+      pastLabel: c.pastLabel,
+      pastLabelEn: ce.pastLabel,
       icon: 'flash-outline',
       isCritical: true,
       enabled: true,
@@ -112,14 +129,17 @@ export function deriveWeatherSuggestions(
   const freezeLikely = minTemp <= 2 || snowLikely;
 
   if (freezeLikely) {
+    const minStr = formatTemperature(minTemp, tempUnit);
+    const c = dyn.freezeAlert(minStr, snowLikely);
+    const ce = enDyn.freezeAlert(minStr, snowLikely);
     suggestions.push({
       id: 'weather-freeze-alert',
-      title: `Don uyarısı (${minTemp}°C) — bot, kombi ve musluklar tamam mı?`,
-      titleEn: `Freeze alert (${minTemp}°C) — boots, heater & pipes OK?`,
-      subtitle: snowLikely ? `Kar / don (${minTemp}°C)` : `Düşük sıcaklık (${minTemp}°C)`,
-      subtitleEn: snowLikely ? `Snow / frost (${minTemp}°C)` : `Freezing low (${minTemp}°C)`,
-      pastLabel: 'Don / soğuk önlemi alındı',
-      pastLabelEn: 'Freeze precautions checked',
+      title: c.title,
+      titleEn: ce.title,
+      subtitle: c.subtitle,
+      subtitleEn: ce.subtitle,
+      pastLabel: c.pastLabel,
+      pastLabelEn: ce.pastLabel,
       icon: 'snow-outline',
       isCritical: true,
       enabled: true,
@@ -129,14 +149,19 @@ export function deriveWeatherSuggestions(
   }
 
   if (!freezeLikely && tempDrop >= 10 && eveningTemp <= 16) {
+    const deltaStr = formatTemperatureDelta(tempDrop, tempUnit);
+    const maxStr = formatTemperature(forecast.todayMaxC, tempUnit);
+    const minStr = formatTemperature(eveningTemp, tempUnit);
+    const c = dyn.tempSwing(deltaStr, maxStr, minStr);
+    const ce = enDyn.tempSwing(deltaStr, maxStr, minStr);
     suggestions.push({
       id: 'weather-temp-swing',
-      title: `Hava bugün ${tempDrop}°C oynuyor — kat kat giyindin mi?`,
-      titleEn: `${tempDrop}°C temperature swing today — dressed in layers?`,
-      subtitle: `${Math.round(forecast.todayMaxC)}°C → ${eveningTemp}°C`,
-      subtitleEn: `${Math.round(forecast.todayMaxC)}°C → ${eveningTemp}°C`,
-      pastLabel: 'Kat kat giyinildi',
-      pastLabelEn: 'Dressed in layers',
+      title: c.title,
+      titleEn: ce.title,
+      subtitle: c.subtitle,
+      subtitleEn: ce.subtitle,
+      pastLabel: c.pastLabel,
+      pastLabelEn: ce.pastLabel,
       icon: 'thermometer-outline',
       isCritical: false,
       enabled: true,
@@ -149,14 +174,17 @@ export function deriveWeatherSuggestions(
     eveningTemp <= 12 || (tempDrop >= 7 && eveningTemp <= 16);
 
   if (coldEvening) {
+    const minStr = formatTemperature(eveningTemp, tempUnit);
+    const c = dyn.coldJacket(minStr);
+    const ce = enDyn.coldJacket(minStr);
     suggestions.push({
       id: 'weather-cold-jacket',
-      title: 'Üstüne bir şey aldın mı?',
-      titleEn: 'Did you grab a jacket?',
-      subtitle: `Akşam ${eveningTemp}°C'ye düşecek`,
-      subtitleEn: `Drops to ${eveningTemp}°C tonight`,
-      pastLabel: 'Ceket / hırka alındı',
-      pastLabelEn: 'Jacket taken',
+      title: c.title,
+      titleEn: ce.title,
+      subtitle: c.subtitle,
+      subtitleEn: ce.subtitle,
+      pastLabel: c.pastLabel,
+      pastLabelEn: ce.pastLabel,
       icon: 'thermometer-outline',
       isCritical: false,
       enabled: true,
@@ -166,15 +194,18 @@ export function deriveWeatherSuggestions(
   }
 
   if (forecast.windSpeedMaxKmh >= 35) {
-    const wind = Math.round(forecast.windSpeedMaxKmh);
+    const windStr = formatWindSpeed(forecast.windSpeedMaxKmh, tempUnit, language);
+    const windStrEn = formatWindSpeed(forecast.windSpeedMaxKmh, tempUnit, 'en');
+    const c = dyn.strongWind(windStr);
+    const ce = enDyn.strongWind(windStrEn);
     suggestions.push({
       id: 'weather-strong-wind',
-      title: 'Pencereler tamamen kapalı mı?',
-      titleEn: 'Are all windows latched?',
-      subtitle: `Rüzgar sert (${wind} km/s)`,
-      subtitleEn: `Strong wind (${wind} km/h)`,
-      pastLabel: 'Pencereler rüzgara karşı kontrol edildi',
-      pastLabelEn: 'Windows checked against wind',
+      title: c.title,
+      titleEn: ce.title,
+      subtitle: c.subtitle,
+      subtitleEn: ce.subtitle,
+      pastLabel: c.pastLabel,
+      pastLabelEn: ce.pastLabel,
       icon: 'cloudy-outline',
       isCritical: true,
       enabled: true,
@@ -184,15 +215,17 @@ export function deriveWeatherSuggestions(
   }
 
   if (forecast.todayMaxC >= 28 || forecast.uvIndexMax >= 7) {
-    const maxC = Math.round(forecast.todayMaxC);
+    const maxStr = formatTemperature(forecast.todayMaxC, tempUnit);
+    const c = dyn.strongSun(maxStr);
+    const ce = enDyn.strongSun(maxStr);
     suggestions.push({
       id: 'weather-strong-sun',
-      title: 'Gözlük ve su aldın mı?',
-      titleEn: 'Sunglasses & water ready?',
-      subtitle: `Güneş güçlü (${maxC}°C)`,
-      subtitleEn: `Strong sun (${maxC}°C)`,
-      pastLabel: 'Gözlük ve su alındı',
-      pastLabelEn: 'Sunglasses & water taken',
+      title: c.title,
+      titleEn: ce.title,
+      subtitle: c.subtitle,
+      subtitleEn: ce.subtitle,
+      pastLabel: c.pastLabel,
+      pastLabelEn: ce.pastLabel,
       icon: 'sunny-outline',
       isCritical: false,
       enabled: true,
@@ -202,15 +235,18 @@ export function deriveWeatherSuggestions(
   }
 
   if (forecast.todayMaxC >= 30 || forecast.uvIndexMax >= 7) {
-    const maxC = Math.round(forecast.todayMaxC);
+    const maxStr = formatTemperature(forecast.todayMaxC, tempUnit);
+    const uv = Math.round(forecast.uvIndexMax);
+    const c = dyn.heatCar(maxStr, uv);
+    const ce = enDyn.heatCar(maxStr, uv);
     suggestions.push({
       id: 'weather-heat-car',
-      title: 'Arabada / güneşte unutulacak eşya (powerbank, parfüm, ilaç) kalmasın!',
-      titleEn: 'No powerbanks, perfume, or meds left inside a hot car!',
-      subtitle: `Sıcaklık ${maxC}°C · UV ${Math.round(forecast.uvIndexMax)}`,
-      subtitleEn: `${maxC}°C heat · UV ${Math.round(forecast.uvIndexMax)}`,
-      pastLabel: 'Sıcağa hassas eşyalar kontrol edildi',
-      pastLabelEn: 'Heat-sensitive items checked',
+      title: c.title,
+      titleEn: ce.title,
+      subtitle: c.subtitle,
+      subtitleEn: ce.subtitle,
+      pastLabel: c.pastLabel,
+      pastLabelEn: ce.pastLabel,
       icon: 'sunny-outline',
       isCritical: false,
       enabled: true,
@@ -220,21 +256,16 @@ export function deriveWeatherSuggestions(
   }
 
   if (forecast.pollenLevel === 'high' || (forecast.airQualityIndex ?? 0) >= 60) {
-    const aqiNote =
-      typeof forecast.airQualityIndex === 'number'
-        ? `AQI ${forecast.airQualityIndex}`
-        : 'Yüksek polen';
+    const c = dyn.pollenAlert(forecast.airQualityIndex);
+    const ce = enDyn.pollenAlert(forecast.airQualityIndex);
     suggestions.push({
       id: 'weather-pollen-alert',
-      title: 'Polen / toz yoğun — alerji ilacın veya masken yanında mı?',
-      titleEn: 'High pollen / dust today — allergy meds or mask packed?',
-      subtitle: aqiNote,
-      subtitleEn:
-        typeof forecast.airQualityIndex === 'number'
-          ? `AQI ${forecast.airQualityIndex}`
-          : 'High pollen alert',
-      pastLabel: 'Alerji / polen hazırlığı tamam',
-      pastLabelEn: 'Allergy / pollen prep ready',
+      title: c.title,
+      titleEn: ce.title,
+      subtitle: c.subtitle,
+      subtitleEn: ce.subtitle,
+      pastLabel: c.pastLabel,
+      pastLabelEn: ce.pastLabel,
       icon: 'leaf-outline',
       isCritical: false,
       enabled: true,
@@ -248,62 +279,52 @@ export function deriveWeatherSuggestions(
 
 export function getWeatherCompactHint(
   forecast: WeatherForecastSnapshot | null,
-  language: Language
+  language: Language,
+  tempUnit: TemperatureUnit = 'C'
 ): string | null {
   if (!forecast) return null;
-  const suggestions = deriveWeatherSuggestions(forecast, []);
+  const hints = getLocalePack(language).dynamic.compactHints;
+  const suggestions = deriveWeatherSuggestions(forecast, [], language, tempUnit);
   if (suggestions.length === 0) {
-    const temp = Math.round(forecast.currentTempC);
-    return language === 'en'
-      ? `☀️ ${temp}°C • Clear skies today`
-      : `☀️ ${temp}°C • Bugün hava sakin`;
+    return hints.calm(formatTemperature(forecast.currentTempC, tempUnit));
   }
 
   const first = suggestions[0];
   switch (first.weatherKind) {
     case 'rain':
-      return language === 'en'
-        ? `🌧️ ${Math.round(forecast.precipProbabilityMax)}% rain • Umbrella`
-        : `🌧️ %${Math.round(forecast.precipProbabilityMax)} yağış • Şemsiye`;
+      return hints.rain(Math.round(forecast.precipProbabilityMax));
     case 'cold-evening':
-      return language === 'en'
-        ? `🧥 ${Math.round(forecast.eveningMinC)}°C tonight • Jacket`
-        : `🧥 Akşam ${Math.round(forecast.eveningMinC)}°C • Üst al`;
+      return hints.cold(formatTemperature(forecast.eveningMinC, tempUnit));
     case 'wind':
-      return language === 'en'
-        ? `💨 ${Math.round(forecast.windSpeedMaxKmh)} km/h wind • Windows`
-        : `💨 ${Math.round(forecast.windSpeedMaxKmh)} km/s rüzgar • Pencere`;
+      return hints.wind(formatWindSpeed(forecast.windSpeedMaxKmh, tempUnit, language));
     case 'sun':
-      return language === 'en'
-        ? `🕶️ ${Math.round(forecast.todayMaxC)}°C • Sunglasses`
-        : `🕶️ ${Math.round(forecast.todayMaxC)}°C • Gözlük & su`;
+      return hints.sun(formatTemperature(forecast.todayMaxC, tempUnit));
     case 'storm':
-      return language === 'en' ? '⛈️ Storm alert • Plugs' : '⛈️ Fırtına • Fişler';
+      return hints.storm;
     case 'freeze':
-      return language === 'en'
-        ? `🥶 ${Math.round(forecast.eveningMinC)}°C • Freeze alert`
-        : `🥶 ${Math.round(forecast.eveningMinC)}°C • Don uyarısı`;
+      return hints.freeze(formatTemperature(forecast.eveningMinC, tempUnit));
     case 'temp-swing':
-      return language === 'en'
-        ? `🧅 ${Math.round(forecast.todayMaxC - forecast.eveningMinC)}°C swing • Layers`
-        : `🧅 ${Math.round(forecast.todayMaxC - forecast.eveningMinC)}°C fark • Kat kat giyin`;
+      return hints.tempSwing(
+        formatTemperatureDelta(forecast.todayMaxC - forecast.eveningMinC, tempUnit)
+      );
     case 'pollen':
-      return language === 'en' ? '🌾 High pollen • Allergy' : '🌾 Polen yoğun • Alerji';
+      return hints.pollen;
     default:
       return null;
   }
 }
 
 export function describeWeatherCode(code: number, language: Language): string {
+  const wc = getLocalePack(language).dynamic.weatherCodes;
   if (RAIN_WEATHER_CODES.has(code)) {
-    if (code >= 95) return language === 'en' ? 'Thunderstorm' : 'Gökgürültülü Sağanak';
-    if (code >= 71 && code <= 77) return language === 'en' ? 'Snowy' : 'Karlı';
-    return language === 'en' ? 'Rainy' : 'Yağışlı';
+    if (code >= 95) return wc.storm;
+    if (code >= 71 && code <= 77) return wc.snow;
+    return wc.rain;
   }
-  if (code === 0) return language === 'en' ? 'Clear sky' : 'Açık';
-  if (code >= 1 && code <= 3) return language === 'en' ? 'Partly cloudy' : 'Parçalı bulutlu';
-  if (code === 45 || code === 48) return language === 'en' ? 'Foggy' : 'Sisli';
-  return language === 'en' ? 'Mild' : 'Ilıman';
+  if (code === 0) return wc.clear;
+  if (code >= 1 && code <= 3) return wc.partlyCloudy;
+  if (code === 45 || code === 48) return wc.foggy;
+  return wc.mild;
 }
 
 export function buildSimulatedWeatherForecast(

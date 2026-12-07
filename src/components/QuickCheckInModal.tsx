@@ -18,6 +18,7 @@ import {
   buildWhatsAppUrl,
   getQuickMessageTemplates,
 } from '../domain/smartFeaturesLogic';
+import { getExtraLocaleCopy } from '../i18n/extraLocaleCopy';
 import { useApp } from '../store/AppContext';
 import { cardShadow, FONTS, RADII } from '../theme/tokens';
 
@@ -34,7 +35,7 @@ export function QuickCheckInModal({
 }: QuickCheckInModalProps) {
   const { palette, state, saveQuickContact, markItemChecked } = useApp();
   const lang = state.preferences.language;
-  const en = lang === 'en';
+  const copy = getExtraLocaleCopy(lang).quickCheckInModal;
 
   const [contactName, setContactName] = useState(state.quickContact?.name ?? '');
   const [contactPhone, setContactPhone] = useState(state.quickContact?.phone ?? '');
@@ -73,7 +74,7 @@ export function QuickCheckInModal({
     const body = messageText.trim();
     if (!body) return;
     persistContactAndCheck();
-    const url = buildWhatsAppUrl(contactPhone, body);
+    const url = buildWhatsAppUrl(contactPhone, body, lang);
     if (Platform.OS === 'web') {
       if (typeof window !== 'undefined') {
         window.open(url, '_blank', 'noopener,noreferrer');
@@ -144,10 +145,10 @@ export function QuickCheckInModal({
           <View style={styles.header}>
             <View style={{ flex: 1 }}>
               <Text style={[styles.eyebrow, { color: palette.primary }]}>
-                {en ? 'ONE-TAP CHECK-IN MESSAGE' : 'TEK TIK "ÇIKTIM / VARDIM" MESAJI'}
+                {copy.eyebrow}
               </Text>
               <Text style={[styles.title, { color: palette.text }]}>
-                {en ? 'Let them know you’re safe 💬' : 'Sevdiklerine haber ver 💬'}
+                {copy.title}
               </Text>
             </View>
             <Pressable
@@ -168,12 +169,12 @@ export function QuickCheckInModal({
             <View style={styles.inputRow}>
               <View style={{ flex: 1, gap: 5 }}>
                 <Text style={[styles.sectionLabel, { color: palette.textMuted }]}>
-                  {en ? 'PERSON (OPTIONAL)' : 'KİŞİ (İSTEĞE BAĞLI)'}
+                  {copy.personLabel}
                 </Text>
                 <TextInput
                   value={contactName}
                   onChangeText={setContactName}
-                  placeholder={en ? 'Mom, Partner...' : 'Anne, Eş, Kanka...'}
+                  placeholder={copy.personPlaceholder}
                   placeholderTextColor={palette.textMuted}
                   maxLength={28}
                   style={[
@@ -188,12 +189,12 @@ export function QuickCheckInModal({
               </View>
               <View style={{ flex: 1.25, gap: 5 }}>
                 <Text style={[styles.sectionLabel, { color: palette.textMuted }]}>
-                  {en ? 'PHONE (OPTIONAL)' : 'TELEFON (İSTEĞE BAĞLI)'}
+                  {copy.phoneLabel}
                 </Text>
                 <TextInput
                   value={contactPhone}
                   onChangeText={setContactPhone}
-                  placeholder="05XX XXX XX XX"
+                  placeholder={copy.phonePlaceholder}
                   placeholderTextColor={palette.textMuted}
                   keyboardType="phone-pad"
                   maxLength={20}
@@ -212,7 +213,7 @@ export function QuickCheckInModal({
             {/* Quick templates */}
             <View style={styles.section}>
               <Text style={[styles.sectionLabel, { color: palette.textMuted }]}>
-                {en ? 'QUICK TEMPLATES' : 'HAZIR MESAJLAR'}
+                {copy.templatesLabel}
               </Text>
               <View style={styles.chipsWrap}>
                 {templates.map((tpl) => {
@@ -248,7 +249,7 @@ export function QuickCheckInModal({
             {/* Editable message preview */}
             <View style={styles.section}>
               <Text style={[styles.sectionLabel, { color: palette.textMuted }]}>
-                {en ? 'MESSAGE' : 'GÖNDERİLECEK MESAJ'}
+                {copy.messageLabel}
               </Text>
               <TextInput
                 value={messageText}
@@ -315,13 +316,7 @@ export function QuickCheckInModal({
                 color={palette.textSecondary}
               />
               <Text style={[styles.secBtnText, { color: palette.textSecondary }]}>
-                {Platform.OS === 'web'
-                  ? en
-                    ? 'Copy'
-                    : 'Kopyala'
-                  : en
-                    ? 'Share'
-                    : 'Paylaş'}
+                {Platform.OS === 'web' ? copy.copyBtn : copy.shareBtn}
               </Text>
             </Pressable>
           </View>

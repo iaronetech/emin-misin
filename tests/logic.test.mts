@@ -23,12 +23,35 @@ import {
 import {
   deriveSmartContextAlerts,
   formatSunsetHHMM,
+  partitionDynamicAlerts,
 } from '../src/domain/smartContextLogic.ts';
+import {
+  BACKUP_FORMAT_ID,
+  parseAppBackup,
+  serializeAppBackup,
+} from '../src/domain/backupLogic.ts';
+import {
+  convertTempFromC,
+  detectDefaultTemperatureUnit,
+  detectSupportedLanguage,
+  formatTemperature,
+  SUPPORTED_LANGUAGES,
+} from '../src/i18n/languages.ts';
+import { getExtraLocaleCopy } from '../src/i18n/extraLocaleCopy.ts';
+import {
+  getLocalePack,
+  isItemRelevantForLanguage,
+  resolveLocalizedItemSubtitle,
+  resolveLocalizedItemTitle,
+  resolveLocalizedPastLabel,
+  resolveLocalizedScenarioName,
+} from '../src/i18n/localeRegistry.ts';
 import { createInitialState, DEFAULT_SCENARIOS } from '../src/domain/defaults.ts';
 import { buildWidgetSnapshot } from '../src/domain/widgetLogic.ts';
 import {
   applyItemCriticalToScenarios,
   BUILT_IN_OPTIONAL_CATALOG,
+  getShadowedCatalogIdsForScenario,
   isCatalogItemEnabledInScenario,
   matchesSearchQuery,
   normalizeSearchText,
@@ -476,8 +499,8 @@ test('troll notification engine matches weather, schedules inactive nudges, and 
   assert.match(enTrollGeofence.title, /mom/i);
 });
 
-test('notification sound catalog maps door, stove, cold wind, car, pills, plugs, timer, keys, pets, and rain to distinct sound presets', () => {
-  assert.equal(NOTIFICATION_SOUND_PRESETS.length, 13);
+test('notification sound catalog maps door, stove, cold wind, car, pills, plugs, timer, keys, pets, rain, and 11 new signature sounds accurately', () => {
+  assert.equal(NOTIFICATION_SOUND_PRESETS.length, 24);
   assert.equal(getSoundPreset('door-lock').fileName, 'door_lock.wav');
   assert.equal(getSoundPreset('stove-fire').fileName, 'stove_fire.wav');
   assert.equal(getSoundPreset('cold-wind').fileName, 'cold_wind.wav');
@@ -486,7 +509,18 @@ test('notification sound catalog maps door, stove, cold wind, car, pills, plugs,
   assert.equal(getSoundPreset('power-switch').fileName, 'power_switch.wav');
   assert.equal(getSoundPreset('timer-ding').fileName, 'timer_ding.wav');
   assert.equal(getSoundPreset('cat-meow').fileName, 'cat_meow.wav');
+  assert.equal(getSoundPreset('dog-bark').fileName, 'dog_bark.wav');
   assert.equal(getSoundPreset('keys-jingle').fileName, 'keys_jingle.wav');
+  assert.equal(getSoundPreset('card-beep').fileName, 'card_beep.wav');
+  assert.equal(getSoundPreset('zipper-zip').fileName, 'zipper_zip.wav');
+  assert.equal(getSoundPreset('perfume-spritz').fileName, 'perfume_spritz.wav');
+  assert.equal(getSoundPreset('message-pop').fileName, 'message_pop.wav');
+  assert.equal(getSoundPreset('cabin-chime').fileName, 'cabin_chime.wav');
+  assert.equal(getSoundPreset('earbud-connect').fileName, 'earbud_connect.wav');
+  assert.equal(getSoundPreset('paper-stamp').fileName, 'paper_stamp.wav');
+  assert.equal(getSoundPreset('bike-bell').fileName, 'bike_bell.wav');
+  assert.equal(getSoundPreset('coffee-pour').fileName, 'coffee_pour.wav');
+  assert.equal(getSoundPreset('sparkle-shing').fileName, 'sparkle_shing.wav');
   assert.equal(getSoundPreset('silent').fileName, null);
 
   assert.equal(
@@ -576,6 +610,94 @@ test('notification sound catalog maps door, stove, cold wind, car, pills, plugs,
       id: 'wallet-taken',
       icon: 'wallet-outline',
       title: 'Cüzdanını aldın mı?',
+    }),
+    'card-beep'
+  );
+  assert.equal(
+    resolveSmartSoundForItem({
+      id: 'opt-bag-zippers-closed',
+      icon: 'bag-handle-outline',
+      title: 'Çantanın fermuarları tamamen kapalı mı?',
+    }),
+    'zipper-zip'
+  );
+  assert.equal(
+    resolveSmartSoundForItem({
+      id: 'opt-perfume-deo',
+      icon: 'sparkles-outline',
+      title: 'Parfüm / deodorant sıktın mı?',
+    }),
+    'perfume-spritz'
+  );
+  assert.equal(
+    resolveSmartSoundForItem({
+      id: 'opt-check-in-message',
+      icon: 'chatbubble-ellipses-outline',
+      title: 'Sevdiklerine mesaj attın mı?',
+    }),
+    'message-pop'
+  );
+  assert.equal(
+    resolveSmartSoundForItem({
+      id: 'flt-passport-visa',
+      icon: 'airplane-outline',
+      title: 'Pasaport, vize ve uçuş kartı yanında mı?',
+    }),
+    'cabin-chime'
+  );
+  assert.equal(
+    resolveSmartSoundForItem({
+      id: 'work-headphones',
+      icon: 'headset-outline',
+      title: 'Kulaklığını aldın mı?',
+    }),
+    'earbud-connect'
+  );
+  assert.equal(
+    resolveSmartSoundForItem({
+      id: 'exm-entry-id',
+      icon: 'card-outline',
+      title: 'Sınav giriş belgesi ve kimlik yanında mı?',
+    }),
+    'paper-stamp'
+  );
+  assert.equal(
+    resolveSmartSoundForItem({
+      id: 'opt-bike-lock-helmet',
+      icon: 'bicycle-outline',
+      title: 'Bisiklet kilidi ve kaskın yanında mı?',
+    }),
+    'bike-bell'
+  );
+  assert.equal(
+    resolveSmartSoundForItem({
+      id: 'opt-pet-walk-kit',
+      icon: 'paw-outline',
+      title: 'Köpek tasması ve yürüyüş kiti yanında mı?',
+    }),
+    'dog-bark'
+  );
+  assert.equal(
+    resolveSmartSoundForItem({
+      id: 'opt-kettle-teapot',
+      icon: 'cafe-outline',
+      title: 'Çaydanlık / kettle kapalı mı?',
+    }),
+    'coffee-pour'
+  );
+  assert.equal(
+    resolveSmartSoundForItem({
+      id: 'opt-brush-teeth',
+      icon: 'sparkles-outline',
+      title: 'Dişlerini fırçaladın mı?',
+    }),
+    'sparkle-shing'
+  );
+  assert.equal(
+    resolveSmartSoundForItem({
+      id: 'opt-morning-prayer-intention',
+      icon: 'heart-outline',
+      title: 'Evden çıkarken duanı / iyi niyetini ettin mi?',
     }),
     'soft-chime'
   );
@@ -1078,4 +1200,305 @@ test('extended weather alerts and live smart context engine trigger accurately w
       `Expected rotating EN joke for ${item.id}`
     );
   }
+});
+
+test('partitionDynamicAlerts prioritizes critical live alerts and backupLogic round-trips safely', () => {
+  const w1 = {
+    id: 'w1',
+    title: 'Normal weather',
+    subtitle: '',
+    pastLabel: '',
+    icon: 'umbrella-outline' as const,
+    isCritical: false,
+    enabled: true,
+    isWeatherSuggestion: true,
+  };
+  const w2 = {
+    id: 'w2',
+    title: 'Critical freeze',
+    subtitle: '',
+    pastLabel: '',
+    icon: 'snow-outline' as const,
+    isCritical: true,
+    enabled: true,
+    isWeatherSuggestion: true,
+  };
+  const s1 = {
+    id: 's1',
+    title: 'Normal battery',
+    subtitle: '',
+    pastLabel: '',
+    icon: 'battery-charging-outline' as const,
+    isCritical: false,
+    enabled: true,
+    isSmartAlert: true,
+  };
+  const s2 = {
+    id: 's2',
+    title: 'Critical late night',
+    subtitle: '',
+    pastLabel: '',
+    icon: 'moon-outline' as const,
+    isCritical: true,
+    enabled: true,
+    isSmartAlert: true,
+  };
+
+  const part = partitionDynamicAlerts([w1, w2], [s1, s2], 2);
+  assert.deepEqual(
+    part.visible.map((i) => i.id),
+    ['w2', 's2']
+  );
+  assert.deepEqual(
+    part.overflow.map((i) => i.id),
+    ['w1', 's1']
+  );
+
+  // Backup serialize + parse round-trip
+  const initial = createInitialState('tr');
+  initial.preferences.userName = 'Şuayb';
+  initial.sessions = [makeSession('b1', '2026-12-08T08:00:00.000Z')];
+  initial.active.entries['opt-car-parked-location'] = {
+    itemId: 'opt-car-parked-location',
+    checkedAt: '2026-12-08T08:01:00.000Z',
+    locationStatus: 'capturing',
+  };
+
+  const json = serializeAppBackup(initial);
+  assert.match(json, new RegExp(BACKUP_FORMAT_ID));
+
+  const restored = parseAppBackup(json, createInitialState('tr'));
+  assert.equal(restored.ok, true);
+  assert.equal(restored.summary?.scenariosCount, 13);
+  assert.equal(restored.summary?.sessionsCount, 1);
+  assert.equal(restored.state?.preferences.userName, 'Şuayb');
+  assert.equal(
+    restored.state?.active.entries['opt-car-parked-location']?.locationStatus,
+    undefined
+  );
+
+  // Invalid inputs fail safely without throwing
+  assert.equal(parseAppBackup('', createInitialState('tr')).errorCode, 'empty');
+  assert.equal(
+    parseAppBackup('{not json', createInitialState('tr')).errorCode,
+    'invalid-json'
+  );
+  assert.equal(
+    parseAppBackup('{"hello":"world"}', createInitialState('tr')).errorCode,
+    'invalid-schema'
+  );
+});
+
+test('all 9 global LTR locales provide complete cultural transcreation, rotating jokes, hidden-item filtering, and °C/°F formatting', () => {
+  assert.equal(SUPPORTED_LANGUAGES.length, 9);
+
+  const canonicalScenarioIds = DEFAULT_SCENARIOS.map((s) => s.id);
+  const canonicalItemIds = new Set<string>([
+    ...DEFAULT_SCENARIOS.flatMap((s) => s.items.map((i) => i.id)),
+    ...BUILT_IN_OPTIONAL_CATALOG.map((i) => i.id),
+  ]);
+  const trollContexts = ['rain', 'cold-evening', 'wind', 'sun', 'inactive'] as const;
+
+  for (const meta of SUPPORTED_LANGUAGES) {
+    const lang = meta.code;
+    const pack = getLocalePack(lang);
+
+    assert.ok(pack.ui.appName.trim().length > 0, `Empty appName for ${lang}`);
+    assert.equal(
+      pack.ui.weekdaysShort.length,
+      7,
+      `Expected 7 short weekdays for ${lang}`
+    );
+
+    // All 13 built-in scenarios localized
+    for (const scId of canonicalScenarioIds) {
+      assert.ok(
+        pack.scenarios[scId] && pack.scenarios[scId].trim().length > 0,
+        `Missing scenario ${scId} in ${lang}`
+      );
+    }
+
+    // All static built-in & optional items localized with >= 3 distinct jokes
+    for (const itemId of canonicalItemIds) {
+      const entry = pack.items[itemId];
+      assert.ok(entry, `Missing item ${itemId} in ${lang}`);
+      assert.ok(entry.title.trim().length > 0, `Empty title for ${itemId} in ${lang}`);
+      assert.ok(
+        entry.pastLabel.trim().length > 0,
+        `Empty pastLabel for ${itemId} in ${lang}`
+      );
+      const uniqueJokes = new Set(entry.jokes.map((j) => j.trim()).filter(Boolean));
+      assert.ok(
+        uniqueJokes.size >= 3,
+        `Expected >= 3 distinct jokes for ${itemId} in ${lang}, got ${uniqueJokes.size}`
+      );
+    }
+
+    // All 24 sounds localized
+    assert.equal(Object.keys(pack.sounds).length, 24, `Expected 24 sounds in ${lang}`);
+
+    // All 5 troll contexts populated
+    for (const ctx of trollContexts) {
+      assert.ok(
+        pack.trollPools[ctx].length >= 3,
+        `Expected >= 3 troll entries for ${ctx} in ${lang}`
+      );
+      const picked = pickTrollNotification(ctx, lang, 0);
+      assert.ok(picked.title.length > 0 && picked.body.length > 0);
+    }
+
+    // Dynamic weather, smart alerts, quick messages & widget snapshot work cleanly
+    const weatherCards = deriveWeatherSuggestions(
+      buildSimulatedWeatherForecast('rain'),
+      [],
+      lang,
+      'C'
+    );
+    assert.ok(weatherCards.length >= 2, `Expected rain weather cards for ${lang}`);
+    const quickTpls = getQuickMessageTemplates(lang, 'Alex');
+    assert.equal(quickTpls.length, 4, `Expected 4 quick templates for ${lang}`);
+  }
+
+  // Cultural filtering checks (shoes-off vs shoes-on, Bayram/holiday relevance)
+  assert.equal(isItemRelevantForLanguage('opt-clean-socks', 'tr'), true);
+  assert.equal(isItemRelevantForLanguage('opt-clean-socks', 'de'), true);
+  assert.equal(isItemRelevantForLanguage('opt-clean-socks', 'ja'), true);
+  assert.equal(isItemRelevantForLanguage('opt-clean-socks', 'ko'), true);
+  assert.equal(isItemRelevantForLanguage('opt-clean-socks', 'es'), false);
+  assert.equal(isItemRelevantForLanguage('opt-clean-socks', 'fr'), false);
+  assert.equal(isItemRelevantForLanguage('opt-clean-socks', 'it'), false);
+  assert.equal(isItemRelevantForLanguage('opt-clean-socks', 'pt'), false);
+
+  assert.equal(isItemRelevantForLanguage('opt-holiday-cash-treats', 'tr'), true);
+  assert.equal(isItemRelevantForLanguage('opt-holiday-cash-treats', 'ja'), true);
+  assert.equal(isItemRelevantForLanguage('opt-holiday-cash-treats', 'ko'), true);
+  assert.equal(isItemRelevantForLanguage('opt-holiday-cash-treats', 'en'), false);
+  assert.equal(isItemRelevantForLanguage('opt-holiday-cash-treats', 'de'), false);
+
+  // Authentic cultural transcreation spot-checks
+  assert.match(
+    resolveLocalizedItemTitle({ id: 'opt-stosslueften-window', title: '' }, 'de'),
+    /Stoßlüften/i
+  );
+  assert.match(
+    resolveLocalizedItemTitle({ id: 'opt-transit-card', title: '' }, 'de'),
+    /Deutschlandticket/i
+  );
+  assert.match(
+    resolveLocalizedItemTitle({ id: 'opt-transit-card', title: '' }, 'ja'),
+    /Suica/i
+  );
+  assert.match(
+    resolveLocalizedItemTitle({ id: 'opt-heater-combi', title: '' }, 'ko'),
+    /보일러/
+  );
+  assert.match(
+    resolveLocalizedItemTitle({ id: 'opt-kettle-teapot', title: '' }, 'it'),
+    /moka/i
+  );
+  assert.match(
+    resolveLocalizedItemTitle({ id: 'opt-transit-card', title: '' }, 'fr'),
+    /Navigo/i
+  );
+  assert.match(
+    resolveLocalizedItemTitle({ id: 'opt-transit-card', title: '' }, 'pt'),
+    /Bilhete Único/i
+  );
+  assert.equal(
+    resolveLocalizedScenarioName({ id: 'daily-departure', name: 'Günlük' }, 'ja'),
+    getLocalePack('ja').scenarios['daily-departure']
+  );
+
+  // Locale & temperature unit auto-detection + °C ↔ °F conversion
+  assert.equal(detectSupportedLanguage('de-AT'), 'de');
+  assert.equal(detectSupportedLanguage('pt-BR'), 'pt');
+  assert.equal(detectSupportedLanguage('ja-JP'), 'ja');
+  assert.equal(detectSupportedLanguage('ko-KR'), 'ko');
+  assert.equal(detectSupportedLanguage('es-MX'), 'es');
+  assert.equal(detectSupportedLanguage('fr-CA'), 'fr');
+  assert.equal(detectSupportedLanguage('it-CH'), 'it');
+  assert.equal(detectSupportedLanguage('tr-TR'), 'tr');
+  assert.equal(detectSupportedLanguage('ar-SA'), 'en');
+  assert.equal(detectDefaultTemperatureUnit('US'), 'F');
+  assert.equal(detectDefaultTemperatureUnit('TR'), 'C');
+  assert.equal(convertTempFromC(0, 'F'), 32);
+  assert.equal(convertTempFromC(20, 'F'), 68);
+  assert.equal(formatTemperature(20, 'F'), '68°F');
+
+  const coldF = deriveWeatherSuggestions(
+    buildSimulatedWeatherForecast('cold-evening'),
+    [],
+    'en',
+    'F'
+  );
+  assert.ok(coldF.some((i) => i.subtitle.includes('°F')));
+});
+
+test('audit fixes: sound conflict overrides, multilingual custom sounds, search I/ß normalization, international phone handling, °F trolls, user-edited overrides, and duplicate twin shadowing', () => {
+  // 1. All 12 fixed multi-concept sound overrides
+  assert.equal(resolveSmartSoundForItem({ id: 'evt-ticket-qr', icon: 'card-outline', title: 'Etkinlik bileti / telefon şarjı' }), 'card-beep');
+  assert.equal(resolveSmartSoundForItem({ id: 'evt-spare-shoes', icon: 'bag-handle-outline', title: 'Yedek ayakkabı arabada' }), 'zipper-zip');
+  assert.equal(resolveSmartSoundForItem({ id: 'evt-outfit-ironed', icon: 'shirt-outline', title: 'Kıyafet ütülü' }), 'sparkle-shing');
+  assert.equal(resolveSmartSoundForItem({ id: 'evt-gift-tag', icon: 'sparkles-outline', title: 'Hediye kart yazıldı mı' }), 'sparkle-shing');
+  assert.equal(resolveSmartSoundForItem({ id: 'doc-appointment', icon: 'location-outline', title: 'Randevu ve otopark' }), 'paper-stamp');
+  assert.equal(resolveSmartSoundForItem({ id: 'opt-courier-neighbor-code', icon: 'mail-outline', title: 'Kurye kapı kodu' }), 'door-knock');
+  assert.equal(resolveSmartSoundForItem({ id: 'flt-home-lock', icon: 'lock-closed-outline', title: 'Ev prizleri ve kapı kilitli' }), 'door-lock');
+  assert.equal(resolveSmartSoundForItem({ id: 'beach-faucet-door', icon: 'lock-closed-outline', title: 'Bahçe musluğu, klima ve kapı' }), 'door-lock');
+  assert.equal(resolveSmartSoundForItem({ id: 'trip-water', icon: 'water-outline', title: 'Su vanası ve pencereler' }), 'rain-drop');
+  assert.equal(resolveSmartSoundForItem({ id: 'opt-balcony-laundry', icon: 'shirt-outline', title: 'Balkondaki çamaşır güvende mi' }), 'cold-wind');
+  assert.equal(resolveSmartSoundForItem({ id: 'bike-firstaid', icon: 'medkit-outline', title: 'Yara bandı / mini ilk yardım' }), 'zipper-zip');
+  assert.equal(resolveSmartSoundForItem({ id: 'opt-pet-safety', icon: 'paw-outline', title: 'Pencere evcil dostun için güvenli mi' }), 'cat-meow');
+
+  // 2. Multilingual custom item smart sounds
+  assert.equal(resolveSmartSoundForItem({ id: 'custom_1', icon: 'checkmark-circle-outline', title: 'Herd aus?' }), 'stove-fire');
+  assert.equal(resolveSmartSoundForItem({ id: 'custom_2', icon: 'checkmark-circle-outline', title: 'Suica持った？' }), 'card-beep');
+  assert.equal(resolveSmartSoundForItem({ id: 'custom_3', icon: 'checkmark-circle-outline', title: '보일러 껐어?' }), 'stove-fire');
+  assert.equal(resolveSmartSoundForItem({ id: 'custom_4', icon: 'checkmark-circle-outline', title: 'Moka spenta?' }), 'coffee-pour');
+
+  // 3. Accent/case-safe search across TR, EN, DE, FR
+  assert.equal(normalizeSearchText('IRON'), 'iron');
+  assert.equal(normalizeSearchText('İSTANBULKART'), 'istanbulkart');
+  assert.equal(normalizeSearchText('Stoßlüften'), 'stossluften');
+  assert.equal(matchesSearchQuery('stossluften', ['Stoßlüften beendet & Fenster zu?']), true);
+  assert.equal(matchesSearchQuery('IRON', ['Unplug iron']), true);
+
+  // 4. International WhatsApp phone normalization does not hijack non-TR 05XX numbers
+  assert.equal(normalizePhoneForWhatsApp('0532 123 45 67', 'tr'), '905321234567');
+  assert.equal(normalizePhoneForWhatsApp('050-1234-5678', 'ja'), '05012345678');
+  assert.equal(normalizePhoneForWhatsApp('512-555-0199', 'en'), '5125550199');
+
+  // 5. User-edited items override LocalePack in every language
+  const edited = {
+    id: 'door-lock',
+    title: 'Kellertür abgeschlossen?',
+    subtitle: 'Nicht vergessen!',
+    pastLabel: 'Kellertür zu',
+    isUserEdited: true,
+  };
+  assert.equal(resolveLocalizedItemTitle(edited, 'de'), 'Kellertür abgeschlossen?');
+  assert.equal(resolveLocalizedItemSubtitle(edited, 'de'), 'Nicht vergessen!');
+  assert.equal(resolveLocalizedPastLabel(edited, 'de'), 'Kellertür zu');
+  assert.equal(getWittyItemSubtitle(edited, 'de', 0, 0), 'Nicht vergessen!');
+
+  // 6. Scenario-twin optional deduplication
+  const specialEvent = DEFAULT_SCENARIOS.find((s) => s.id === 'special-event')!;
+  const shadowed = getShadowedCatalogIdsForScenario(specialEvent.items);
+  assert.equal(shadowed.has('opt-event-gift-envelope'), true);
+  assert.equal(shadowed.has('opt-event-ticket-qr'), true);
+
+  // 7. Troll notifications respect °F temperature unit
+  const coldFc = buildSimulatedWeatherForecast('cold-evening');
+  const enTrollF = pickTrollNotification('cold-evening', 'en', coldFc, 0, 'F');
+  assert.match(enTrollF.body, /46°F/);
+
+  // 8. Extra locale runtime copy + initial state defaults work for all 9 languages
+  for (const { code } of SUPPORTED_LANGUAGES) {
+    const extra = getExtraLocaleCopy(code);
+    assert.ok(extra.myHomeLabel.length > 0 && extra.banners.welcomeHomeTitle.length > 0);
+    assert.ok(extra.quickCheckInModal.phonePlaceholder.length > 0);
+    assert.ok(extra.streakUnitSingular.length > 0);
+  }
+  const deInit = createInitialState('de');
+  assert.equal(deInit.homeLocation.label, 'Zuhause');
+  assert.equal(deInit.routines[0].label, 'Morgen-Check');
 });

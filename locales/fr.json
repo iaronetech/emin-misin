@@ -1,0 +1,12 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "T'es sûr ?",
+    "NSCameraUsageDescription": "L’appareil photo sert à prendre une photo-preuve optionnelle de la porte ou des plaques avant de partir.",
+    "NSPhotoLibraryUsageDescription": "L’accès aux photos sert à joindre une preuve visuelle optionnelle à tes vérifications.",
+    "NSLocationWhenInUseUsageDescription": "La position sert à mémoriser ta place de parking, définir ton domicile et afficher la météo locale.",
+    "NSLocationAlwaysAndWhenInUseUsageDescription": "La position en arrière-plan t’envoie un rappel en quittant ton domicile et réinitialise ta liste au retour."
+  },
+  "android": {
+    "app_name": "T'es sûr ?"
+  }
+}

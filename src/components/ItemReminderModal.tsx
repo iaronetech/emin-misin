@@ -21,6 +21,7 @@ import {
   normalizeTimeHHMM,
 } from '../domain/itemReminderLogic';
 import { formatTimeHHMM } from '../domain/logic';
+import { getExtraLocaleCopy } from '../i18n/extraLocaleCopy';
 import { useApp } from '../store/AppContext';
 import { cardShadow, FONTS, RADII } from '../theme/tokens';
 import type { ItemReminderConfig, ItemReminderMode } from '../types/models';
@@ -40,7 +41,7 @@ export function ItemReminderModal({
 }: ItemReminderModalProps) {
   const { palette, state, saveItemReminder, triggerItemReminderPreview } = useApp();
   const lang = state.preferences.language;
-  const en = lang === 'en';
+  const copy = getExtraLocaleCopy(lang).reminderModal;
   const targetId = itemId ?? MEDICATION_ITEM_ID;
 
   const existing = state.itemReminders?.[targetId];
@@ -144,10 +145,10 @@ export function ItemReminderModal({
           <View style={styles.header}>
             <View style={{ flex: 1 }}>
               <Text style={[styles.eyebrow, { color: palette.primary }]}>
-                {en ? 'MEDICATION REMINDER' : 'SAATLİK İLAÇ HATIRLATICISI'}
+                {copy.eyebrow}
               </Text>
               <Text style={[styles.title, { color: palette.text }]} numberOfLines={2}>
-                {itemTitle ?? (en ? 'Did you take your medicine?' : 'İlacını içtin mi?')} 💊
+                {itemTitle ?? copy.defaultTitle} 💊
               </Text>
             </View>
             <Pressable
@@ -178,16 +179,12 @@ export function ItemReminderModal({
             >
               <View style={{ flex: 1 }}>
                 <Text style={[styles.toggleTitle, { color: palette.text }]}>
-                  {en ? 'Reminder active' : 'Hatırlatma aktif'}
+                  {copy.activeTitle}
                 </Text>
                 <Text style={[styles.toggleSub, { color: palette.textSecondary }]}>
                   {enabled && nextPreviewDate
-                    ? en
-                      ? `Next ping around ${formatTimeHHMM(nextPreviewDate.toISOString())}`
-                      : `Sonraki dürtme: ~${formatTimeHHMM(nextPreviewDate.toISOString())}`
-                    : en
-                      ? 'Paused — turn on to get dose alerts'
-                      : 'Kapalı — bildirim almak için aç'}
+                    ? copy.nextPing(formatTimeHHMM(nextPreviewDate.toISOString()))
+                    : copy.pausedSub}
                 </Text>
               </View>
               <Switch
@@ -212,12 +209,12 @@ export function ItemReminderModal({
                 [
                   {
                     key: 'interval' as const,
-                    label: en ? 'Every X hours' : 'Saatlik aralık',
+                    label: copy.intervalTab,
                     icon: 'repeat-outline' as const,
                   },
                   {
                     key: 'daily' as const,
-                    label: en ? 'Specific times' : 'Belirli saatler',
+                    label: copy.dailyTab,
                     icon: 'alarm-outline' as const,
                   },
                 ]
@@ -257,7 +254,7 @@ export function ItemReminderModal({
             {mode === 'interval' ? (
               <View style={styles.section}>
                 <Text style={[styles.sectionLabel, { color: palette.textMuted }]}>
-                  {en ? 'REPEAT EVERY' : 'KAÇ SAATTE BİR HATIRLATILSIN?'}
+                  {copy.repeatEvery}
                 </Text>
                 <View style={styles.chipsWrap}>
                   {INTERVAL_HOUR_PRESETS.map((hrs) => {
@@ -286,22 +283,20 @@ export function ItemReminderModal({
                             },
                           ]}
                         >
-                          {en ? `${hrs}h` : `${hrs} saat`}
+                          {copy.hourUnit(hrs)}
                         </Text>
                       </Pressable>
                     );
                   })}
                 </View>
                 <Text style={[styles.helperHint, { color: palette.textSecondary }]}>
-                  {en
-                    ? `Repeats automatically every ${intervalHours} hour${intervalHours === 1 ? '' : 's'} with a quick dose reminder.`
-                    : `Her ${intervalHours} saatte bir otomatik bildirimle seni dürter.`}
+                  {copy.intervalHelper(intervalHours)}
                 </Text>
               </View>
             ) : (
               <View style={styles.section}>
                 <Text style={[styles.sectionLabel, { color: palette.textMuted }]}>
-                  {en ? 'DAILY DOSE TIMES' : 'GÜNLÜK HATIRLATMA SAATLERİ'}
+                  {copy.dailyTimesLabel}
                 </Text>
                 <View style={styles.chipsWrap}>
                   {allTimeOptions.map((timeStr) => {
@@ -354,7 +349,7 @@ export function ItemReminderModal({
                       if (customTimeError) setCustomTimeError(false);
                     }}
                     onSubmitEditing={handleAddCustomTime}
-                    placeholder={en ? 'Custom time (e.g. 15:30)' : 'Özel saat (örn. 15:30)'}
+                    placeholder={copy.customTimePlaceholder}
                     placeholderTextColor={palette.textMuted}
                     keyboardType="numbers-and-punctuation"
                     maxLength={5}
@@ -370,15 +365,13 @@ export function ItemReminderModal({
                         { color: palette.textOnPrimary },
                       ]}
                     >
-                      + {en ? 'Add' : 'Ekle'}
+                      + {copy.addBtn}
                     </Text>
                   </Pressable>
                 </View>
                 {customTimeError ? (
                   <Text style={[styles.errorHint, { color: palette.danger }]}>
-                    {en
-                      ? 'Use 24h format like 08:30 or 21:00.'
-                      : 'Lütfen 08:30 veya 21:00 gibi 24 saat formatında yaz.'}
+                    {copy.timeFormatError}
                   </Text>
                 ) : null}
               </View>
@@ -387,12 +380,12 @@ export function ItemReminderModal({
             {/* Optional medicine/vitamin name */}
             <View style={styles.section}>
               <Text style={[styles.sectionLabel, { color: palette.textMuted }]}>
-                {en ? 'MEDICINE / VITAMIN NAME (OPTIONAL)' : 'İLAÇ / VİTAMİN ADI (İSTEĞE BAĞLI)'}
+                {copy.noteLabel}
               </Text>
               <TextInput
                 value={note}
                 onChangeText={setNote}
-                placeholder={en ? 'e.g. Vitamin D, Antibiotic...' : 'Örn. Vitamin D, Antibiyotik...'}
+                placeholder={copy.notePlaceholder}
                 placeholderTextColor={palette.textMuted}
                 maxLength={32}
                 style={[
@@ -422,7 +415,7 @@ export function ItemReminderModal({
             >
               <Ionicons name="notifications-outline" size={16} color={palette.primary} />
               <Text style={[styles.testBtnText, { color: palette.primary }]}>
-                {en ? 'Test' : 'Test et'}
+                {copy.testBtn}
               </Text>
             </Pressable>
 
@@ -438,7 +431,7 @@ export function ItemReminderModal({
             >
               <Ionicons name="checkmark" size={17} color={palette.textOnPrimary} />
               <Text style={[styles.saveBtnText, { color: palette.textOnPrimary }]}>
-                {en ? 'Save reminder' : 'Hatırlatmayı kaydet'}
+                {copy.saveBtn}
               </Text>
             </Pressable>
           </View>

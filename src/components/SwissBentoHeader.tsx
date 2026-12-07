@@ -1,12 +1,15 @@
 import React, { useEffect, useRef } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { convertTempFromC, toLocaleUpper } from '../i18n/languages';
+import { getLocalePack } from '../i18n/localeRegistry';
 import { cardShadow, FONTS, RADII, type ThemePalette } from '../theme/tokens';
-import type { Language, WeatherForecastSnapshot } from '../types/models';
+import type { Language, TemperatureUnit, WeatherForecastSnapshot } from '../types/models';
 
 interface SwissBentoHeaderProps {
   palette: ThemePalette;
   lang: Language;
+  tempUnit?: TemperatureUnit;
   checkedCount: number;
   totalCount: number;
   allChecked: boolean;
@@ -34,6 +37,7 @@ function pad2(n: number) {
 export function SwissBentoHeader({
   palette,
   lang,
+  tempUnit = 'C',
   checkedCount,
   totalCount,
   allChecked,
@@ -63,19 +67,22 @@ export function SwissBentoHeader({
       ? Math.round((checkedCount / totalCount) * segCount)
       : 0;
 
+  const pack = getLocalePack(lang);
   const statusBg = allChecked ? palette.success : palette.primary;
-  const statusEyebrow = lang === 'en' ? 'CHECK STATUS' : 'KONTROL DURUMU';
-  const weatherEyebrow = !weatherEnabled
-    ? lang === 'en'
-      ? 'WEATHER · OFF'
-      : 'HAVA · KAPALI'
-    : forecast?.isSimulated
-      ? lang === 'en'
-        ? 'WEATHER · SIM'
-        : 'HAVA · TEST'
+  const statusEyebrow =
+    lang === 'tr'
+      ? 'KONTROL DURUMU'
       : lang === 'en'
-        ? 'WEATHER · LIVE'
-        : 'HAVA · CANLI';
+        ? 'CHECK STATUS'
+        : toLocaleUpper(pack.ui.tabs.home, lang);
+  const weatherBase = toLocaleUpper(pack.ui.weather.badgeLabel, lang);
+  const weatherEyebrow = !weatherEnabled
+    ? `${weatherBase} · ${toLocaleUpper(pack.dynamic.medReminderBadge.off, lang)}`
+    : forecast?.isSimulated
+      ? `${weatherBase} · ${toLocaleUpper(pack.ui.weather.simulatedBadge, lang)}`
+      : weatherBase;
+  const displayCurrent = forecast ? convertTempFromC(forecast.currentTempC, tempUnit) : null;
+  const displayEvening = forecast ? convertTempFromC(forecast.eveningMinC, tempUnit) : null;
 
   return (
     <View style={styles.bentoRow}>
@@ -154,12 +161,12 @@ export function SwissBentoHeader({
           <>
             <View style={styles.tempRow}>
               <Text style={[styles.tempNum, { color: palette.text }]}>
-                {forecast.currentTempC}°
+                {displayCurrent}°{tempUnit}
               </Text>
               <Text style={[styles.tempMeta, { color: palette.primary }]}>
                 {forecast.precipProbabilityMax >= 30
-                  ? `%${forecast.precipProbabilityMax}`
-                  : `↓${forecast.eveningMinC}°`}
+                  ? `${forecast.precipProbabilityMax}%`
+                  : `↓${displayEvening}°`}
               </Text>
             </View>
 
@@ -210,7 +217,7 @@ export function SwissBentoHeader({
                 color={palette.textMuted}
               />
               <Text style={[styles.tempOffText, { color: palette.textMuted }]}>
-                {weatherEnabled ? '—°' : lang === 'en' ? 'Off' : 'Pasif'}
+                {weatherEnabled ? `—°${tempUnit}` : pack.dynamic.medReminderBadge.off}
               </Text>
             </View>
             <View
@@ -225,12 +232,8 @@ export function SwissBentoHeader({
                 numberOfLines={1}
               >
                 {weatherEnabled
-                  ? lang === 'en'
-                    ? 'Tap to load'
-                    : 'Yüklemek için dokun'
-                  : lang === 'en'
-                    ? 'Enable weather'
-                    : 'Havayı aç'}
+                  ? pack.ui.weather.refreshBtn
+                  : pack.ui.weather.cardTitle}
               </Text>
             </View>
           </>

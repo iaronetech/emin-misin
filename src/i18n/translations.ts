@@ -234,9 +234,49 @@ export interface Translations {
     simCold: string;
     simWind: string;
     simSun: string;
+    simFreeze: string;
+    simStorm: string;
+    simTempSwing: string;
+    simPollen: string;
+    badgeLabel: string;
     backToLive: string;
     dismissSuggestion: string;
     restoreDismissed: string;
+  };
+  smartAlerts: {
+    cardTitle: string;
+    cardSubtitle: string;
+    badgeLabel: string;
+    liveOnPhone: string;
+    activeUnit: string;
+    calmHint: string;
+    previewToggle: string;
+    simBattery: string;
+    simSunset: string;
+    simSunday: string;
+    simMonthEnd: string;
+    simLateNight: string;
+    simStaleParking: string;
+    simTomorrowRain: string;
+    moreAlertsBtn: (count: number) => string;
+    hideExtraBtn: string;
+  };
+  backup: {
+    sectionTitle: string;
+    desc: string;
+    exportBtn: string;
+    importBtn: string;
+    exportModalTitle: string;
+    copyBtn: string;
+    copiedMsg: string;
+    shareBtn: string;
+    importModalTitle: string;
+    importPlaceholder: string;
+    restoreBtn: string;
+    restoreSuccess: (scenarios: number, sessions: number) => string;
+    errorEmpty: string;
+    errorInvalidJson: string;
+    errorInvalidSchema: string;
   };
   widget: {
     cardTitle: string;
@@ -312,7 +352,7 @@ export interface Translations {
   weekdaysShort: string[]; // Mon..Sun
 }
 
-export const TRANSLATIONS: Record<Language, Translations> = {
+export const BASE_TRANSLATIONS: Record<'tr' | 'en', Translations> = {
   tr: {
     appName: 'Emin misin?',
     appTagline: 'Kaygı giderici app',
@@ -568,9 +608,50 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       simCold: '🧥 Akşam 8°C',
       simWind: '💨 Rüzgar',
       simSun: '☀️ Güneş',
+      simFreeze: '🥶 Don',
+      simStorm: '⛈️ Fırtına',
+      simTempSwing: '🧅 Isı Farkı',
+      simPollen: '🌾 Polen / Toz',
+      badgeLabel: 'Hava',
       backToLive: 'Canlıya dön',
       dismissSuggestion: 'Bugünlük gizle',
       restoreDismissed: 'Gizlenen önerileri göster',
+    },
+    smartAlerts: {
+      cardTitle: 'Canlı Akıllı Kaygılar',
+      cardSubtitle: 'Pil, gün batımı, Pazar kalkanı, ay sonu fatura ve park hafızası',
+      badgeLabel: 'Akıllı',
+      liveOnPhone: 'Cihazda canlı',
+      activeUnit: 'aktif',
+      calmHint: 'Şu an sakin — canlı bir sinyal tetiklenince akıllı kaygı otomatik belirir.',
+      previewToggle: 'Canlı tetikleyicileri dene',
+      simBattery: '🔋 Düşük Pil',
+      simSunset: '🌆 Gün Batımı',
+      simSunday: '📅 Pazar Akşamı',
+      simMonthEnd: '💸 Ay Sonu Fatura',
+      simLateNight: '🌙 Gece Geç',
+      simStaleParking: '🅿️ Dünkü Park',
+      simTomorrowRain: '🥾 Yarın Yağış',
+      moreAlertsBtn: (count) => `+${count} canlı uyarı daha`,
+      hideExtraBtn: 'Ek uyarıları gizle',
+    },
+    backup: {
+      sectionTitle: 'YEREL VERİ YEDEĞİ',
+      desc: 'Tüm senaryolarını, özel kaygılarını ve Kaygı Karnesi geçmişini JSON olarak yedekle veya başka cihazdan geri yükle.',
+      exportBtn: 'Yedeği dışa aktar',
+      importBtn: 'Yedekten geri yükle',
+      exportModalTitle: 'Yedek Verisi (JSON)',
+      copyBtn: 'Kopyala',
+      copiedMsg: 'Yedek panoya kopyalandı ✓',
+      shareBtn: 'Paylaş / Kaydet',
+      importModalTitle: 'Yedekten Geri Yükle',
+      importPlaceholder: 'Daha önce dışa aktardığın JSON yedeğini buraya yapıştır...',
+      restoreBtn: 'Geri Yükle',
+      restoreSuccess: (scenarios, sessions) =>
+        `${scenarios} senaryo ve ${sessions} geçmiş kaydı başarıyla geri yüklendi ✓`,
+      errorEmpty: 'Lütfen önce yedek JSON metnini yapıştır.',
+      errorInvalidJson: 'Geçersiz JSON biçimi — metnin tamamını yapıştırdığından emin ol.',
+      errorInvalidSchema: 'Bu veri geçerli bir “Emin misin?” yedeği değil.',
     },
     widget: {
       cardTitle: 'Kilit & Ana Ekran Widget’ı',
@@ -906,9 +987,50 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       simCold: '🧥 8°C Tonight',
       simWind: '💨 Wind',
       simSun: '☀️ Sunny',
+      simFreeze: '🥶 Freeze',
+      simStorm: '⛈️ Storm',
+      simTempSwing: '🧅 Temp Swing',
+      simPollen: '🌾 Pollen / Dust',
+      badgeLabel: 'Weather',
       backToLive: 'Back to live',
       dismissSuggestion: 'Dismiss today',
       restoreDismissed: 'Show dismissed suggestions',
+    },
+    smartAlerts: {
+      cardTitle: 'Live Smart Worries',
+      cardSubtitle: 'Battery, sunset, Sunday prep, month-end bills & parking memory',
+      badgeLabel: 'Smart',
+      liveOnPhone: 'Live on phone',
+      activeUnit: 'active',
+      calmHint: 'All quiet right now — smart cards appear automatically when a live trigger fires.',
+      previewToggle: 'Preview live smart triggers',
+      simBattery: '🔋 Low Battery',
+      simSunset: '🌆 Sunset',
+      simSunday: '📅 Sunday Eve',
+      simMonthEnd: '💸 Month-End',
+      simLateNight: '🌙 Late Night',
+      simStaleParking: '🅿️ Old Park',
+      simTomorrowRain: '🥾 Tomorrow Rain',
+      moreAlertsBtn: (count) => `+${count} more live ${count === 1 ? 'alert' : 'alerts'}`,
+      hideExtraBtn: 'Hide extra alerts',
+    },
+    backup: {
+      sectionTitle: 'LOCAL DATA BACKUP',
+      desc: 'Export all scenarios, custom worries, and Worry Report history as JSON, or restore on another device.',
+      exportBtn: 'Export backup',
+      importBtn: 'Restore backup',
+      exportModalTitle: 'Backup Data (JSON)',
+      copyBtn: 'Copy',
+      copiedMsg: 'Backup copied to clipboard ✓',
+      shareBtn: 'Share / Save',
+      importModalTitle: 'Restore from Backup',
+      importPlaceholder: 'Paste your previously exported JSON backup here...',
+      restoreBtn: 'Restore',
+      restoreSuccess: (scenarios, sessions) =>
+        `Restored ${scenarios} scenarios and ${sessions} past check-ins ✓`,
+      errorEmpty: 'Please paste your JSON backup text first.',
+      errorInvalidJson: 'Invalid JSON — make sure you copied the full backup.',
+      errorInvalidSchema: 'This JSON is not a valid “Are You Sure?” backup.',
     },
     widget: {
       cardTitle: 'Lock & Home Screen Widget',

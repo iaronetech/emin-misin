@@ -1,0 +1,12 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Sei sicuro?",
+    "NSCameraUsageDescription": "La fotocamera viene usata per scattare foto-prova facoltative della porta o dei fornelli prima di uscire.",
+    "NSPhotoLibraryUsageDescription": "L’accesso alla galleria viene usato per allegare prove fotografiche facoltative ai tuoi controlli.",
+    "NSLocationWhenInUseUsageDescription": "La posizione viene usata per salvare il parcheggio, impostare casa tua e mostrare il meteo locale.",
+    "NSLocationAlwaysAndWhenInUseUsageDescription": "La posizione in background ti invia un promemoria quando esci di casa e azzera la lista al rientro."
+  },
+  "android": {
+    "app_name": "Sei sicuro?"
+  }
+}

@@ -15,6 +15,8 @@ import {
   pickTrollNotification,
   resolveTrollWeatherContext,
 } from '../domain/trollNotifications';
+import { getExtraLocaleCopy } from '../i18n/extraLocaleCopy';
+import { getLocalePack } from '../i18n/localeRegistry';
 import type {
   CheckSession,
   ItemCountdownTimer,
@@ -23,6 +25,7 @@ import type {
   NotificationSoundId,
   NotificationTone,
   RoutineReminder,
+  TemperatureUnit,
   TrollReminderConfig,
   WeatherForecastSnapshot,
 } from '../types/models';
@@ -81,8 +84,27 @@ function buildRoutineCopy(
   tone: NotificationTone,
   seed: number = Date.now()
 ): { title: string; body: string } {
-  const appName = language === 'en' ? 'Are You Sure?' : 'Emin misin?';
+  const appName = getLocalePack(language).ui.appName;
   const wittyBody = pickWittyRoutineBody(language, seed);
+  if (language === 'tr') {
+    if (tone === 'troll') {
+      return {
+        title: `Dur bir saniye — ${routine.label} 👀`,
+        body: wittyBody,
+      };
+    }
+    if (tone === 'friendly') {
+      return {
+        title: `${appName} ${routine.label}`,
+        body: wittyBody,
+      };
+    }
+    return {
+      title: `${appName} ${routine.label}`,
+      body: 'Evden çıkmadan önce küçük bir kontrol, daha huzurlu bir gün.',
+    };
+  }
+
   if (language === 'en') {
     if (tone === 'troll') {
       return {
@@ -102,21 +124,12 @@ function buildRoutineCopy(
     };
   }
 
-  if (tone === 'troll') {
-    return {
-      title: `Dur bir saniye — ${routine.label} 👀`,
-      body: wittyBody,
-    };
-  }
-  if (tone === 'friendly') {
-    return {
-      title: `${appName} ${routine.label}`,
-      body: wittyBody,
-    };
-  }
   return {
-    title: `${appName} ${routine.label}`,
-    body: 'Evden çıkmadan önce küçük bir kontrol, daha huzurlu bir gün.',
+    title:
+      tone === 'troll'
+        ? `${appName} — ${routine.label} 👀`
+        : `${appName} ${routine.label}`,
+    body: wittyBody,
   };
 }
 
@@ -137,7 +150,8 @@ export async function syncRoutineNotifications(
   forecast: WeatherForecastSnapshot | null = null,
   soundId: NotificationSoundId = 'door-lock',
   itemReminders: Record<string, ItemReminderConfig> = {},
-  itemCountdowns: Record<string, ItemCountdownTimer> = {}
+  itemCountdowns: Record<string, ItemCountdownTimer> = {},
+  temperatureUnit: TemperatureUnit = 'C'
 ): Promise<string | null> {
   const preset = getSoundPreset(soundId);
   const soundSetting: string | boolean = preset.fileName ?? false;
@@ -278,15 +292,13 @@ export async function syncRoutineNotifications(
       await ensureNotificationPermissions(timerSoundId);
     }
 
+    const extra = getExtraLocaleCopy(language);
     for (const timer of activeCountdowns) {
       const targetDate = new Date(timer.endsAt);
       await Notifications.scheduleNotificationAsync({
         content: {
-          title: language === 'en' ? `⏳ Time's up! ${timer.label}` : `⏳ Süre doldu! ${timer.label}`,
-          body:
-            language === 'en'
-              ? `Your ${timer.durationMinutes}-minute countdown finished — time to check!`
-              : `${timer.durationMinutes} dakikalık geri sayım bitti — bir göz atma zamanı!`,
+          title: extra.banners.timerFinishedTitle(timer.label),
+          body: extra.banners.timerFinishedBody(timer.durationMinutes),
           sound: timerSoundSetting,
           data: { kind: 'item-countdown', itemId: timer.itemId },
         },
@@ -306,7 +318,13 @@ export async function syncRoutineNotifications(
           ? forecast
           : null;
       const context = resolveTrollWeatherContext(usable);
-      const trollMsg = pickTrollNotification(context, language, usable);
+      const trollMsg = pickTrollNotification(
+        context,
+        language,
+        usable,
+        undefined,
+        temperatureUnit
+      );
       const ctxSoundId = resolveSmartSoundForWeatherContext(context, soundId);
       const ctxPreset = getSoundPreset(ctxSoundId);
       if (Platform.OS === 'android' && ctxSoundId !== soundId) {

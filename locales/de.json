@@ -1,0 +1,12 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Alles sicher?",
+    "NSCameraUsageDescription": "Kamerazugriff wird für optionale Fotobeweise von Türschloss oder Herd vor dem Gehen genutzt.",
+    "NSPhotoLibraryUsageDescription": "Zugriff auf die Mediathek wird genutzt, um optionale Fotobeweise anzuhängen.",
+    "NSLocationWhenInUseUsageDescription": "Standortzugriff wird genutzt, um deinen Parkplatz zu merken, dein Zuhause zu setzen und lokales Wetter abzurufen.",
+    "NSLocationAlwaysAndWhenInUseUsageDescription": "Hintergrundstandort erinnert dich beim Verlassen deines Zuhauses und setzt deine Liste bei der Rückkehr zurück."
+  },
+  "android": {
+    "app_name": "Alles sicher?"
+  }
+}

@@ -4,6 +4,7 @@ import type {
   RoutineReminder,
   Scenario,
 } from '../types/models';
+import { getExtraLocaleCopy } from '../i18n/extraLocaleCopy.ts';
 
 export const DEFAULT_SCENARIOS: Scenario[] = [
   {
@@ -525,7 +526,7 @@ export const DEFAULT_SCENARIOS: Scenario[] = [
       {
         id: 'evt-gift-envelope',
         title: 'Takı / altın / zarf ve çengelli iğne yanında mı?',
-        titleEn: 'Gift envelope / jewelry & safety pin packed?',
+        titleEn: 'Wedding / event gift, envelope & card packed?',
         subtitle: 'Davet kapısında çantayı karıştırıp soğuk ter dökme.',
         subtitleEn: 'Skip the cold sweat at the venue entrance.',
         pastLabel: 'Takı / hediye zarfı alındı',
@@ -768,7 +769,7 @@ export const DEFAULT_SCENARIOS: Scenario[] = [
       {
         id: 'hst-entry-slippers',
         title: 'Giriş koridoru, misafir terlikleri ve askılık düzenli mi?',
-        titleEn: 'Entryway clear, guest slippers & coat hooks ready?',
+        titleEn: 'Entryway clear, coat hooks & space ready?',
         subtitle: 'Kapı açıldığı an ferah ve sıcak bir karşılama.',
         subtitleEn: 'A warm, clutter-free welcome the second the door opens.',
         pastLabel: 'Giriş ve terlikler hazır',
@@ -881,12 +882,17 @@ export function formatLocalDateKey(date: Date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
-export function createInitialState(detectedLanguage: Language = 'tr'): AppPersistedState {
+export function createInitialState(
+  detectedLanguage: Language = 'tr',
+  temperatureUnit: 'C' | 'F' = 'C'
+): AppPersistedState {
+  const extra = getExtraLocaleCopy(detectedLanguage);
   return {
     version: 7,
     preferences: {
       language: detectedLanguage,
       languageManuallySet: false,
+      temperatureUnit,
       themeMode: 'light',
       notificationTone: 'friendly',
       notificationSound: 'door-lock',
@@ -904,13 +910,15 @@ export function createInitialState(detectedLanguage: Language = 'tr'): AppPersis
       lastActiveDate: formatLocalDateKey(),
     },
     sessions: [],
-    routines: DEFAULT_ROUTINES,
+    routines: DEFAULT_ROUTINES.map((r) =>
+      r.id === 'morning-weekday' ? { ...r, label: extra.defaultRoutineLabel } : r
+    ),
     homeLocation: {
       enabled: false,
       latitude: null,
       longitude: null,
       radiusMeters: 120,
-      label: detectedLanguage === 'en' ? 'My Home' : 'Evim',
+      label: extra.myHomeLabel,
     },
     weather: {
       enabled: true,

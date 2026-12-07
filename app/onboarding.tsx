@@ -13,11 +13,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BrandLogo } from '../src/components/BrandLogo';
 import { getLocalizedItemTitle } from '../src/domain/logic';
 import { getItemEmoji, getWittyItemSubtitle } from '../src/domain/wittyCopy';
-import { useApp } from '../src/store/AppContext';
+import { SUPPORTED_LANGUAGES, toLocaleUpper } from '../src/i18n/languages';
+import { getLocalePack, isItemRelevantForLanguage } from '../src/i18n/localeRegistry';
+import { useAppCore } from '../src/store/AppContext';
 import { cardShadow, FONTS, RADII } from '../src/theme/tokens';
 
 export default function OnboardingScreen() {
-  const { palette, t, state, humorSeed, setLanguage, completeOnboarding } = useApp();
+  const { palette, t, state, humorSeed, setLanguage, completeOnboarding } =
+    useAppCore();
   const router = useRouter();
   const [step, setStep] = useState<0 | 1 | 2>(0);
   const [userName, setUserName] = useState(state.preferences.userName);
@@ -49,41 +52,49 @@ export default function OnboardingScreen() {
   };
 
   const lang = state.preferences.language;
+  const pack = getLocalePack(lang);
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]}>
       <View style={styles.container}>
-        {/* Top bar: Swiss segmented language toggle + skip */}
+        {/* Top bar: 9-language scrollable pill strip + skip */}
         <View style={styles.topBar}>
-          <View
-            style={[
-              styles.langSwitch,
-              { backgroundColor: palette.surface, borderColor: palette.border },
-            ]}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.langStripContent}
+            style={styles.langStripScroll}
           >
-            {(['tr', 'en'] as const).map((code) => {
-              const active = lang === code;
+            {SUPPORTED_LANGUAGES.map((item) => {
+              const active = lang === item.code;
               return (
                 <Pressable
-                  key={code}
-                  onPress={() => setLanguage(code)}
+                  key={item.code}
+                  onPress={() => setLanguage(item.code)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: active }}
+                  accessibilityLabel={item.nativeName}
                   style={[
                     styles.langPill,
-                    active && { backgroundColor: palette.primary },
+                    {
+                      backgroundColor: active ? palette.primary : palette.surface,
+                      borderColor: active ? palette.primary : palette.border,
+                    },
                   ]}
                 >
+                  <Text style={styles.langFlagSmall}>{item.flag}</Text>
                   <Text
                     style={[
                       styles.langText,
                       { color: active ? palette.textOnPrimary : palette.textSecondary },
                     ]}
                   >
-                    {code.toUpperCase()}
+                    {item.shortCode}
                   </Text>
                 </Pressable>
               );
             })}
-          </View>
+          </ScrollView>
 
           <Pressable onPress={handleFinish} hitSlop={8} style={styles.skipBtn}>
             <Text style={[styles.skipText, { color: palette.textSecondary }]}>
@@ -128,7 +139,7 @@ export default function OnboardingScreen() {
                 <BrandLogo size={54} />
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.brandWordmark, { color: palette.text }]}>
-                    {t.appName.toLocaleUpperCase(lang === 'tr' ? 'tr-TR' : 'en-US')}
+                    {toLocaleUpper(t.appName, lang)}
                   </Text>
                   <Text style={[styles.tagline, { color: palette.textMuted }]}>
                     {t.appTagline}
@@ -166,15 +177,15 @@ export default function OnboardingScreen() {
               >
                 {[
                   {
-                    label: lang === 'en' ? 'Door locked 🔐' : 'Kapı kilitlendi 🔐',
+                    label: `${pack.items['door-lock']?.pastLabel ?? 'Door locked'} 🔐`,
                     time: '08:42',
                   },
                   {
-                    label: lang === 'en' ? 'Stove checked 🔥' : 'Ocak kontrol edildi 🔥',
+                    label: `${pack.items['stove-off']?.pastLabel ?? 'Stove checked'} 🔥`,
                     time: '08:43',
                   },
                   {
-                    label: lang === 'en' ? 'Keys taken 🔑' : 'Anahtarlar alındı 🔑',
+                    label: `${pack.items['keys-taken']?.pastLabel ?? 'Keys taken'} 🔑`,
                     time: '08:43',
                   },
                 ].map((row, idx) => (
@@ -204,6 +215,100 @@ export default function OnboardingScreen() {
                       style={[styles.previewTime, { color: palette.success }]}
                     >
                       {row.time}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+
+              {/* 2x2 Superpowers Showcase Grid */}
+              <View style={styles.featureGrid}>
+                {(lang === 'tr'
+                  ? [
+                      {
+                        emoji: '🌦️',
+                        title: 'Canlı Hava & Pil',
+                        desc: 'Yağmur, don, gün batımı ve düşük pilde otomatik uyarı',
+                      },
+                      {
+                        emoji: '🅿️',
+                        title: 'Park GPS & İlaç',
+                        desc: 'Park yerini otomatik kaydeder, saatlik ilaç hatırlatır',
+                      },
+                      {
+                        emoji: '🗂️',
+                        title: '13 Senaryo · 150+ Kaygı',
+                        desc: 'Günlük, Özel Gün, Sınav, Hastane, Tatil & fazlası',
+                      },
+                      {
+                        emoji: '🔊',
+                        title: '23 Özel Ses & Kanıt',
+                        desc: 'Kapı kilidi, kart bip, fermuar, sprey, uçak zili ve fotoğraf kanıtı',
+                      },
+                    ]
+                  : lang === 'en'
+                    ? [
+                        {
+                          emoji: '🌦️',
+                          title: 'Live Weather & Battery',
+                          desc: 'Auto alerts for rain, freeze, sunset & low battery',
+                        },
+                        {
+                          emoji: '🅿️',
+                          title: 'Park GPS & Meds',
+                          desc: 'Auto-saves parking spot & hourly pill reminders',
+                        },
+                        {
+                          emoji: '🗂️',
+                          title: '13 Scenarios · 150+ Checks',
+                          desc: 'Daily, Events, Exams, Doctor, Trips & more',
+                        },
+                        {
+                          emoji: '🔊',
+                          title: '23 Sounds & Photo Proof',
+                          desc: 'Lock, card beep, zipper, spritz, cabin chime & quick photos',
+                        },
+                      ]
+                    : [
+                        {
+                          emoji: '🌦️',
+                          title: t.weather.cardTitle,
+                          desc: t.weather.cardSubtitle,
+                        },
+                        {
+                          emoji: '⚡',
+                          title: t.smartAlerts.cardTitle,
+                          desc: t.smartAlerts.cardSubtitle,
+                        },
+                        {
+                          emoji: '🗂️',
+                          title: t.modals.scenariosTitle,
+                          desc: t.optionalChecks.catAll,
+                        },
+                        {
+                          emoji: '🔊',
+                          title: t.profile.soundSection,
+                          desc: t.staySafe.recentProofsTitle,
+                        },
+                      ]
+                ).map((feat) => (
+                  <View
+                    key={feat.title}
+                    style={[
+                      styles.featureTile,
+                      {
+                        backgroundColor: palette.surface,
+                        borderColor: palette.border,
+                      },
+                    ]}
+                  >
+                    <Text style={styles.featureEmoji}>{feat.emoji}</Text>
+                    <Text style={[styles.featureTitle, { color: palette.text }]}>
+                      {feat.title}
+                    </Text>
+                    <Text
+                      style={[styles.featureDesc, { color: palette.textMuted }]}
+                    >
+                      {feat.desc}
                     </Text>
                   </View>
                 ))}
@@ -250,9 +355,7 @@ export default function OnboardingScreen() {
                 ]}
               >
                 <Text style={[styles.inputLabel, { color: palette.textMuted }]}>
-                  {t.onboarding.step2NameLabel.toLocaleUpperCase(
-                    lang === 'tr' ? 'tr-TR' : 'en-US'
-                  )}
+                  {toLocaleUpper(t.onboarding.step2NameLabel, lang)}
                 </Text>
                 <TextInput
                   value={userName}
@@ -306,12 +409,17 @@ export default function OnboardingScreen() {
                   },
                 ]}
               >
-                {dailyScenario.items.map((item, idx) => {
+                {dailyScenario.items
+                  .filter((item) => isItemRelevantForLanguage(item.id, lang))
+                  .map((item, idx) => {
                   const selected = selectedIds.includes(item.id);
                   return (
                     <Pressable
                       key={item.id}
                       onPress={() => toggleItem(item.id)}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: selected }}
+                      accessibilityLabel={getLocalizedItemTitle(item, lang)}
                       style={[
                         styles.pickRow,
                         {
@@ -439,23 +547,33 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
     marginBottom: 14,
   },
-  langSwitch: {
+  langStripScroll: {
+    flex: 1,
+  },
+  langStripContent: {
     flexDirection: 'row',
-    borderRadius: 10,
-    borderWidth: 1.5,
-    padding: 3,
-    gap: 3,
+    alignItems: 'center',
+    gap: 5,
+    paddingRight: 6,
   },
   langPill: {
-    paddingHorizontal: 11,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
     paddingVertical: 5,
-    borderRadius: 7,
+    borderRadius: 9,
+    borderWidth: 1.25,
+  },
+  langFlagSmall: {
+    fontSize: 12,
   },
   langText: {
     fontFamily: FONTS.monoBold,
-    fontSize: 11,
+    fontSize: 10.5,
   },
   skipBtn: {
     paddingHorizontal: 8,
@@ -657,5 +775,31 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  featureGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 10,
+    marginTop: 4,
+  },
+  featureTile: {
+    width: '48.4%',
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    padding: 12,
+    gap: 4,
+  },
+  featureEmoji: {
+    fontSize: 18,
+  },
+  featureTitle: {
+    fontFamily: FONTS.displaySemi,
+    fontSize: 12.5,
+  },
+  featureDesc: {
+    fontFamily: FONTS.regular,
+    fontSize: 11,
+    lineHeight: 15,
   },
 });

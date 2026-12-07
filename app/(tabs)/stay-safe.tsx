@@ -16,6 +16,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BlueprintRadarVisual } from '../../src/components/BlueprintRadarVisual';
 import { PhotoViewerModal } from '../../src/components/PhotoViewerModal';
 import { RoutineModal } from '../../src/components/RoutineModal';
+import { SmartAlertsCard } from '../../src/components/SmartAlertsCard';
+import { SmartWeatherCard } from '../../src/components/SmartWeatherCard';
 import { SoundPickerGrid } from '../../src/components/SoundPickerGrid';
 import { WidgetPreviewCard } from '../../src/components/WidgetPreviewCard';
 import {
@@ -25,17 +27,15 @@ import {
   isSessionComplete,
   getLocalizedPastLabel,
 } from '../../src/domain/logic';
+import { toLocaleUpper } from '../../src/i18n/languages';
 import {
   computeNextInactiveTriggerDate,
   hasCheckedInToday,
   resolveTrollWeatherContext,
   type TrollContextKind,
 } from '../../src/domain/trollNotifications';
-import { describeWeatherCode } from '../../src/domain/weatherLogic';
-import { formatSunsetHHMM } from '../../src/domain/smartContextLogic';
-import { useApp } from '../../src/store/AppContext';
+import { useAppCore } from '../../src/store/AppContext';
 import { cardShadow, FONTS, RADII } from '../../src/theme/tokens';
-import type { SmartAlertKind } from '../../src/types/models';
 
 const RADIUS_OPTIONS = [100, 150, 250];
 const TROLL_TIME_PRESETS: Array<{ hour: number; minute: number }> = [
@@ -52,16 +52,6 @@ export default function StaySafeScreen() {
     t,
     state,
     completedSession,
-    weatherItems,
-    weatherLoading,
-    refreshWeather,
-    setWeatherEnabled,
-    simulateWeatherScenario,
-    smartAlertItems,
-    batteryStatus,
-    simulatedSmartAlert,
-    setSmartAlertsEnabled,
-    simulateSmartAlert,
     setHomeLocationCurrent,
     toggleHomeRadar,
     setHomeRadius,
@@ -73,15 +63,13 @@ export default function StaySafeScreen() {
     setTrollRemindersEnabled,
     setTrollReminderTime,
     triggerTrollNotificationNow,
-  } = useApp();
+  } = useAppCore();
 
   const lang = state.preferences.language;
   const safeNow = completedSession ? isSessionComplete(completedSession) : false;
   const forecast = state.weather.snapshot;
   const [activeSection, setActiveSection] = useState<StaySafeSection>('automation');
   const [showRadarTestTools, setShowRadarTestTools] = useState(false);
-  const [showWeatherTestTools, setShowWeatherTestTools] = useState(false);
-  const [showSmartTestTools, setShowSmartTestTools] = useState(false);
   const [routineModalOpen, setRoutineModalOpen] = useState(false);
   const [capturingLocation, setCapturingLocation] = useState(false);
   const [viewingPhoto, setViewingPhoto] = useState<{
@@ -209,7 +197,7 @@ export default function StaySafeScreen() {
                 { color: palette.text, fontFamily: FONTS.display },
               ]}
             >
-              {t.staySafe.title.toLocaleUpperCase(lang === 'tr' ? 'tr-TR' : 'en-US')}
+              {toLocaleUpper(t.staySafe.title, lang)}
             </Text>
 
             <View
@@ -253,16 +241,12 @@ export default function StaySafeScreen() {
                 ]}
               >
                 {completedSession && !safeNow
-                  ? t.home.missingTitle.toLocaleUpperCase(lang === 'tr' ? 'tr-TR' : 'en-US')
+                  ? toLocaleUpper(t.home.missingTitle, lang)
                   : completedSession
                     ? `${formatTimeHHMM(completedSession.completedAt)} ✓`
                     : state.homeLocation.enabled
-                      ? lang === 'en'
-                        ? 'RADAR ON'
-                        : 'RADAR AÇIK'
-                      : t.staySafe.statusPending.toLocaleUpperCase(
-                          lang === 'tr' ? 'tr-TR' : 'en-US'
-                        )}
+                      ? toLocaleUpper(t.staySafe.radarActive, lang)
+                      : toLocaleUpper(t.staySafe.statusPending, lang)}
               </Text>
             </View>
           </View>
@@ -869,436 +853,9 @@ export default function StaySafeScreen() {
           {/* SECTION 3: SMART WEATHER & PHOTO PROOFS */}
           {activeSection === 'weather-proofs' ? (
             <View style={styles.sectionStack}>
-              {/* SMART WEATHER CARD */}
-              <View
-                style={[
-                  styles.card,
-                  cardShadow(palette),
-                  { backgroundColor: palette.surface, borderColor: palette.border },
-                ]}
-              >
-                <View style={styles.cardHeader}>
-                  <View style={styles.cardTitleWrap}>
-                    <View
-                      style={[styles.iconPill, { backgroundColor: palette.primarySoft }]}
-                    >
-                      <Ionicons
-                        name="partly-sunny-outline"
-                        size={18}
-                        color={palette.primary}
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.cardTitle, { color: palette.text }]}>
-                        {t.weather.cardTitle}
-                      </Text>
-                      <Text style={[styles.cardDescSmall, { color: palette.textMuted }]}>
-                        {t.weather.cardSubtitle}
-                      </Text>
-                    </View>
-                  </View>
-                  <Switch
-                    value={state.weather.enabled}
-                    onValueChange={setWeatherEnabled}
-                    trackColor={{ false: palette.borderStrong, true: palette.primary }}
-                    thumbColor="#FFFFFF"
-                  />
-                </View>
+              <SmartWeatherCard />
 
-                {state.weather.enabled ? (
-                  <>
-                    {forecast ? (
-                      <View
-                        style={[
-                          styles.weatherSummaryBox,
-                          {
-                            backgroundColor: palette.backgroundSoft,
-                            borderColor: palette.border,
-                          },
-                        ]}
-                      >
-                        <View style={styles.weatherSummaryTop}>
-                          <Text style={[styles.weatherBigTemp, { color: palette.primary }]}>
-                            {forecast.currentTempC}°C
-                          </Text>
-                          <View style={{ flex: 1 }}>
-                            <Text style={[styles.weatherCondText, { color: palette.text }]}>
-                              {describeWeatherCode(forecast.weatherCode, lang)} •{' '}
-                              {forecast.locationLabel}
-                            </Text>
-                            <Text style={[styles.weatherDetails, { color: palette.textMuted }]}>
-                              {t.weather.eveningTemp(forecast.eveningMinC)} •{' '}
-                              {t.weather.rainChance(forecast.precipProbabilityMax)}
-                            </Text>
-                          </View>
-                          <Pressable
-                            onPress={() => void refreshWeather(true)}
-                            disabled={weatherLoading}
-                            style={[
-                              styles.refreshCircle,
-                              { backgroundColor: palette.surface },
-                            ]}
-                          >
-                            {weatherLoading ? (
-                              <ActivityIndicator size="small" color={palette.primary} />
-                            ) : (
-                              <Ionicons
-                                name="refresh-outline"
-                                size={16}
-                                color={palette.primary}
-                              />
-                            )}
-                          </Pressable>
-                        </View>
-
-                        {weatherItems.length > 0 ? (
-                          <View style={{ gap: 6 }}>
-                            {weatherItems.map((wi) => (
-                              <View
-                                key={wi.id}
-                                style={[
-                                  styles.weatherPreviewRow,
-                                  {
-                                    backgroundColor: palette.surface,
-                                    borderColor: palette.border,
-                                  },
-                                ]}
-                              >
-                                <Text
-                                  style={[
-                                    styles.weatherPreviewText,
-                                    { color: palette.text },
-                                  ]}
-                                >
-                                  {lang === 'en' && wi.titleEn ? wi.titleEn : wi.title}
-                                </Text>
-                              </View>
-                            ))}
-                          </View>
-                        ) : (
-                          <Text
-                            style={[
-                              styles.calmWeatherText,
-                              { color: palette.textSecondary },
-                            ]}
-                          >
-                            {t.weather.calmDayHint}
-                          </Text>
-                        )}
-                      </View>
-                    ) : null}
-
-                    {/* Collapsible Weather Test Scenarios */}
-                    <Pressable
-                      onPress={() => setShowWeatherTestTools((v) => !v)}
-                      style={styles.drawerToggle}
-                    >
-                      <Text style={[styles.drawerToggleText, { color: palette.primary }]}>
-                        {t.staySafe.testToolsToggle}
-                      </Text>
-                      <Ionicons
-                        name={showWeatherTestTools ? 'chevron-up' : 'chevron-down'}
-                        size={16}
-                        color={palette.primary}
-                      />
-                    </Pressable>
-
-                    {showWeatherTestTools ? (
-                      <View style={styles.weatherSimGrid}>
-                        {(
-                          [
-                            { kind: 'rain', label: t.weather.simRain },
-                            { kind: 'cold-evening', label: t.weather.simCold },
-                            { kind: 'wind', label: t.weather.simWind },
-                            { kind: 'sun', label: t.weather.simSun },
-                            {
-                              kind: 'freeze',
-                              label: lang === 'en' ? '🥶 Freeze' : '🥶 Don',
-                            },
-                            {
-                              kind: 'storm',
-                              label: lang === 'en' ? '⛈️ Storm' : '⛈️ Fırtına',
-                            },
-                            {
-                              kind: 'temp-swing',
-                              label: lang === 'en' ? '🧅 Temp Swing' : '🧅 Isı Farkı',
-                            },
-                            {
-                              kind: 'pollen',
-                              label: lang === 'en' ? '🌾 Pollen' : '🌾 Polen / Toz',
-                            },
-                          ] as const
-                        ).map((opt) => {
-                          const active =
-                            forecast?.isSimulated &&
-                            forecast.simulationKind === opt.kind;
-                          return (
-                            <Pressable
-                              key={opt.kind}
-                              onPress={() => simulateWeatherScenario(opt.kind)}
-                              style={[
-                                styles.weatherSimBtn,
-                                {
-                                  backgroundColor: active
-                                    ? palette.primary
-                                    : palette.backgroundSoft,
-                                  borderColor: active ? palette.primary : palette.border,
-                                },
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  styles.weatherSimText,
-                                  {
-                                    color: active
-                                      ? palette.textOnPrimary
-                                      : palette.text,
-                                  },
-                                ]}
-                              >
-                                {opt.label}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
-                        {forecast?.isSimulated ? (
-                          <Pressable
-                            onPress={() => void refreshWeather(true)}
-                            style={[
-                              styles.backLiveBtn,
-                              { backgroundColor: palette.primarySoft },
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                styles.weatherSimText,
-                                { color: palette.primary },
-                              ]}
-                            >
-                              {t.weather.backToLive}
-                            </Text>
-                          </Pressable>
-                        ) : null}
-                      </View>
-                    ) : null}
-                  </>
-                ) : null}
-              </View>
-
-              {/* LIVE SMART CONTEXT ALERTS CARD */}
-              <View
-                style={[
-                  styles.card,
-                  cardShadow(palette),
-                  { backgroundColor: palette.surface, borderColor: palette.border },
-                ]}
-              >
-                <View style={styles.cardHeader}>
-                  <View style={styles.cardTitleWrap}>
-                    <View
-                      style={[styles.iconPill, { backgroundColor: palette.primarySoft }]}
-                    >
-                      <Ionicons
-                        name="sparkles-outline"
-                        size={18}
-                        color={palette.primary}
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.cardTitle, { color: palette.text }]}>
-                        {lang === 'en'
-                          ? 'Live Smart Worries'
-                          : 'Canlı Akıllı Kaygılar'}
-                      </Text>
-                      <Text style={[styles.cardDescSmall, { color: palette.textMuted }]}>
-                        {lang === 'en'
-                          ? 'Battery, sunset, Sunday prep, month-end bills & parking memory'
-                          : 'Pil, gün batımı, Pazar kalkanı, ay sonu fatura ve park hafızası'}
-                      </Text>
-                    </View>
-                  </View>
-                  <Switch
-                    value={state.smartAlerts?.enabled ?? true}
-                    onValueChange={setSmartAlertsEnabled}
-                    trackColor={{ false: palette.borderStrong, true: palette.primary }}
-                    thumbColor="#FFFFFF"
-                  />
-                </View>
-
-                {state.smartAlerts?.enabled ?? true ? (
-                  <>
-                    <View
-                      style={[
-                        styles.weatherSummaryBox,
-                        {
-                          backgroundColor: palette.backgroundSoft,
-                          borderColor: palette.border,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[styles.weatherDetails, { color: palette.textSecondary }]}
-                      >
-                        {`🔋 ${
-                          batteryStatus.levelPercent !== null
-                            ? `%${batteryStatus.levelPercent}${
-                                batteryStatus.isCharging ? ' ⚡' : ''
-                              }`
-                            : lang === 'en'
-                              ? 'Live on phone'
-                              : 'Cihazda canlı'
-                        }`}
-                        {formatSunsetHHMM(forecast?.sunsetIso)
-                          ? `  •  🌆 ${formatSunsetHHMM(forecast?.sunsetIso)}`
-                          : ''}
-                        {`  •  ✨ ${smartAlertItems.length} ${
-                          lang === 'en' ? 'active' : 'aktif'
-                        }`}
-                      </Text>
-
-                      {smartAlertItems.length > 0 ? (
-                        <View style={{ gap: 6 }}>
-                          {smartAlertItems.map((si) => (
-                            <View
-                              key={si.id}
-                              style={[
-                                styles.weatherPreviewRow,
-                                {
-                                  backgroundColor: palette.surface,
-                                  borderColor: palette.border,
-                                },
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  styles.weatherPreviewText,
-                                  { color: palette.text },
-                                ]}
-                              >
-                                {lang === 'en' && si.titleEn ? si.titleEn : si.title}
-                              </Text>
-                            </View>
-                          ))}
-                        </View>
-                      ) : (
-                        <Text
-                          style={[
-                            styles.calmWeatherText,
-                            { color: palette.textSecondary },
-                          ]}
-                        >
-                          {lang === 'en'
-                            ? 'All quiet right now — smart cards appear automatically when a live trigger fires.'
-                            : 'Şu an sakin — canlı bir sinyal tetiklenince akıllı kaygı otomatik belirir.'}
-                        </Text>
-                      )}
-                    </View>
-
-                    <Pressable
-                      onPress={() => setShowSmartTestTools((v) => !v)}
-                      style={styles.drawerToggle}
-                    >
-                      <Text style={[styles.drawerToggleText, { color: palette.primary }]}>
-                        {lang === 'en'
-                          ? 'Preview live smart triggers'
-                          : 'Canlı tetikleyicileri dene'}
-                      </Text>
-                      <Ionicons
-                        name={showSmartTestTools ? 'chevron-up' : 'chevron-down'}
-                        size={16}
-                        color={palette.primary}
-                      />
-                    </Pressable>
-
-                    {showSmartTestTools ? (
-                      <View style={styles.weatherSimGrid}>
-                        {(
-                          [
-                            {
-                              kind: 'battery-low',
-                              label: lang === 'en' ? '🔋 Low Battery' : '🔋 Düşük Pil',
-                            },
-                            {
-                              kind: 'sunset-approaching',
-                              label: lang === 'en' ? '🌆 Sunset' : '🌆 Gün Batımı',
-                            },
-                            {
-                              kind: 'sunday-evening',
-                              label: lang === 'en' ? '📅 Sunday Eve' : '📅 Pazar Akşamı',
-                            },
-                            {
-                              kind: 'month-end-bills',
-                              label: lang === 'en' ? '💸 Month-End' : '💸 Ay Sonu Fatura',
-                            },
-                            {
-                              kind: 'late-night',
-                              label: lang === 'en' ? '🌙 Late Night' : '🌙 Gece Geç',
-                            },
-                            {
-                              kind: 'stale-parking',
-                              label: lang === 'en' ? '🅿️ Old Park' : '🅿️ Dünkü Park',
-                            },
-                            {
-                              kind: 'tomorrow-rain',
-                              label: lang === 'en' ? '🥾 Tomorrow Rain' : '🥾 Yarın Yağış',
-                            },
-                          ] as Array<{ kind: SmartAlertKind; label: string }>
-                        ).map((opt) => {
-                          const active = simulatedSmartAlert === opt.kind;
-                          return (
-                            <Pressable
-                              key={opt.kind}
-                              onPress={() =>
-                                simulateSmartAlert(active ? null : opt.kind)
-                              }
-                              style={[
-                                styles.weatherSimBtn,
-                                {
-                                  backgroundColor: active
-                                    ? palette.primary
-                                    : palette.backgroundSoft,
-                                  borderColor: active ? palette.primary : palette.border,
-                                },
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  styles.weatherSimText,
-                                  {
-                                    color: active
-                                      ? palette.textOnPrimary
-                                      : palette.text,
-                                  },
-                                ]}
-                              >
-                                {opt.label}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
-                        {simulatedSmartAlert ? (
-                          <Pressable
-                            onPress={() => simulateSmartAlert(null)}
-                            style={[
-                              styles.backLiveBtn,
-                              { backgroundColor: palette.primarySoft },
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                styles.weatherSimText,
-                                { color: palette.primary },
-                              ]}
-                            >
-                              {t.weather.backToLive}
-                            </Text>
-                          </Pressable>
-                        ) : null}
-                      </View>
-                    ) : null}
-                  </>
-                ) : null}
-              </View>
+              <SmartAlertsCard />
 
               {/* RECENT PHOTO PROOFS GALLERY */}
               <View

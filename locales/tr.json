@@ -1,0 +1,12 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Emin misin?",
+    "NSCameraUsageDescription": "Evden çıkmadan önce kapı veya ocak için isteğe bağlı fotoğraf kanıtı çekmek için kamera erişimi kullanılır.",
+    "NSPhotoLibraryUsageDescription": "Kontrol kaydına isteğe bağlı fotoğraf kanıtı eklemek için galeri erişimi kullanılır.",
+    "NSLocationWhenInUseUsageDescription": "Ev konumunuzu, park yerinizi ve bulunduğunuz yerin hava durumunu almak için konum erişimi kullanılır.",
+    "NSLocationAlwaysAndWhenInUseUsageDescription": "Evden ayrıldığınızda kontrol hatırlatması göndermek ve eve döndüğünüzde listenizi sıfırlamak için konum erişimi kullanılır."
+  },
+  "android": {
+    "app_name": "Emin misin?"
+  }
+}

@@ -3,6 +3,7 @@ import type {
   Language,
   NotificationTone,
 } from '../types/models';
+import { getLocalePack } from '../i18n/localeRegistry.ts';
 
 export const MEDICATION_ITEM_ID = 'opt-medications';
 
@@ -79,9 +80,7 @@ export function formatReminderBadge(
 
   if (config.mode === 'interval') {
     const hrs = Math.max(1, Math.round(config.intervalHours));
-    return lang === 'en'
-      ? `Every ${hrs}h${noteSuffix}`
-      : `Her ${hrs} saatte${noteSuffix}`;
+    return `${getLocalePack(lang).dynamic.medReminderBadge.hourly(hrs)}${noteSuffix}`;
   }
 
   const sorted = [...config.dailyTimes].sort();
@@ -159,6 +158,12 @@ export function pickMedicationReminderCopy(
   seed: number = Date.now()
 ): { title: string; body: string } {
   const cleanNote = note?.trim();
+
+  if (lang !== 'tr' && lang !== 'en') {
+    const label = cleanNote || getLocalePack(lang).items[MEDICATION_ITEM_ID]?.title || '💊';
+    const pool = getLocalePack(lang).dynamic.medReminderCopy(label);
+    return pool[Math.abs(seed) % pool.length];
+  }
 
   if (lang === 'en') {
     const title = cleanNote ? `💊 Time for ${cleanNote}!` : '💊 Did you take your medicine?';

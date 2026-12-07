@@ -1,0 +1,12 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Are You Sure?",
+    "NSCameraUsageDescription": "Camera access is used to take optional photo proof of your door lock or stove before leaving.",
+    "NSPhotoLibraryUsageDescription": "Photo Library access is used to attach optional photo proof to your departure checks.",
+    "NSLocationWhenInUseUsageDescription": "Location access is used to save your parking spot, set your home area, and fetch local weather.",
+    "NSLocationAlwaysAndWhenInUseUsageDescription": "Background location is used to send a reminder when you leave home and reset your checklist when you return."
+  },
+  "android": {
+    "app_name": "Are You Sure?"
+  }
+}

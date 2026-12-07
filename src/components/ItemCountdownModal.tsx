@@ -16,6 +16,7 @@ import {
   formatCountdownRemaining,
   getRemainingCountdownMs,
 } from '../domain/smartFeaturesLogic';
+import { getExtraLocaleCopy } from '../i18n/extraLocaleCopy';
 import { useApp } from '../store/AppContext';
 import { cardShadow, FONTS, RADII } from '../theme/tokens';
 
@@ -34,7 +35,7 @@ export function ItemCountdownModal({
 }: ItemCountdownModalProps) {
   const { palette, state, startItemCountdown, cancelItemCountdown } = useApp();
   const lang = state.preferences.language;
-  const en = lang === 'en';
+  const copy = getExtraLocaleCopy(lang).countdownModal;
 
   const existing = itemId ? state.itemCountdowns?.[itemId] : undefined;
   const [minutes, setMinutes] = useState(30);
@@ -69,10 +70,7 @@ export function ItemCountdownModal({
 
   const handleStart = async () => {
     if (!itemId) return;
-    const finalLabel =
-      label.trim() ||
-      itemTitle ||
-      (en ? 'Appliance timer' : 'Cihaz sayacı');
+    const finalLabel = label.trim() || itemTitle || copy.defaultLabel;
     await startItemCountdown(itemId, effectiveMinutes, finalLabel);
     onClose();
   };
@@ -104,10 +102,10 @@ export function ItemCountdownModal({
           <View style={styles.header}>
             <View style={{ flex: 1 }}>
               <Text style={[styles.eyebrow, { color: palette.primary }]}>
-                {en ? 'APPLIANCE COUNTDOWN' : 'GERİ SAYIM SAYACI'}
+                {copy.eyebrow}
               </Text>
               <Text style={[styles.title, { color: palette.text }]} numberOfLines={2}>
-                {itemTitle ?? (en ? 'Set countdown' : 'Sayaç kur')} ⏳
+                {itemTitle ?? copy.defaultTitle} ⏳
               </Text>
             </View>
             <Pressable
@@ -136,7 +134,7 @@ export function ItemCountdownModal({
               >
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.activeLabel, { color: palette.primary }]}>
-                    {en ? 'RUNNING NOW' : 'ŞU AN GERİ SAYIYOR'}
+                    {copy.runningNow}
                   </Text>
                   <Text style={[styles.activeClock, { color: palette.text }]}>
                     {formatCountdownRemaining(remainingMs, lang)}
@@ -151,7 +149,7 @@ export function ItemCountdownModal({
                 >
                   <Ionicons name="stop" size={14} color={palette.danger} />
                   <Text style={[styles.stopBtnText, { color: palette.danger }]}>
-                    {en ? 'Stop' : 'Durdur'}
+                    {copy.stop}
                   </Text>
                 </Pressable>
               </View>
@@ -159,7 +157,7 @@ export function ItemCountdownModal({
 
             <View style={styles.section}>
               <Text style={[styles.sectionLabel, { color: palette.textMuted }]}>
-                {en ? 'DURATION (MINUTES)' : 'KAÇ DAKİKA SONRA HABER VEREYİM?'}
+                {copy.durationLabel}
               </Text>
               <View style={styles.chipsWrap}>
                 {COUNTDOWN_MINUTE_PRESETS.map((m) => {
@@ -187,7 +185,7 @@ export function ItemCountdownModal({
                           { color: active ? palette.textOnPrimary : palette.text },
                         ]}
                       >
-                        {en ? `${m} min` : `${m} dk`}
+                        {`${m} ${copy.minUnit}`}
                       </Text>
                     </Pressable>
                   );
@@ -198,7 +196,7 @@ export function ItemCountdownModal({
             <View style={styles.inputRow}>
               <View style={{ flex: 1, gap: 6 }}>
                 <Text style={[styles.sectionLabel, { color: palette.textMuted }]}>
-                  {en ? 'CUSTOM MINUTES' : 'ÖZEL SÜRE (DK)'}
+                  {copy.customMinutes}
                 </Text>
                 <TextInput
                   value={customMin}
@@ -219,12 +217,12 @@ export function ItemCountdownModal({
               </View>
               <View style={{ flex: 1.7, gap: 6 }}>
                 <Text style={[styles.sectionLabel, { color: palette.textMuted }]}>
-                  {en ? 'NOTE (OPTIONAL)' : 'ETİKET (İSTEĞE BAĞLI)'}
+                  {copy.noteLabel}
                 </Text>
                 <TextInput
                   value={label}
                   onChangeText={setLabel}
-                  placeholder={en ? 'Washer, oven, tea...' : 'Çamaşır, fırın, çay...'}
+                  placeholder={copy.notePlaceholder}
                   placeholderTextColor={palette.textMuted}
                   maxLength={32}
                   style={[
@@ -252,9 +250,7 @@ export function ItemCountdownModal({
           >
             <Ionicons name="timer-outline" size={18} color={palette.textOnPrimary} />
             <Text style={[styles.startBtnText, { color: palette.textOnPrimary }]}>
-              {en
-                ? `Start ${effectiveMinutes}-min countdown`
-                : `${effectiveMinutes} dk geri sayımı başlat`}
+              {copy.startBtn(effectiveMinutes)}
             </Text>
           </Pressable>
         </View>

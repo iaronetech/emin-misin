@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import * as Location from 'expo-location';
+import { getExtraLocaleCopy } from '../i18n/extraLocaleCopy';
 import type { Language, WeatherForecastSnapshot } from '../types/models';
 
 export interface WeatherLocation {
@@ -61,7 +62,7 @@ export async function resolveWeatherLocation(
     return {
       latitude: FALLBACK.latitude,
       longitude: FALLBACK.longitude,
-      label: language === 'en' ? FALLBACK.en : FALLBACK.tr,
+      label: language === 'tr' ? FALLBACK.tr : FALLBACK.en,
       isFallback: true,
     };
   }
@@ -69,7 +70,7 @@ export async function resolveWeatherLocation(
     ...here,
     label:
       (await cityLabel(here.latitude, here.longitude)) ??
-      (language === 'en' ? 'My location' : 'Konumum'),
+      getExtraLocaleCopy(language).myLocationLabel,
     isFallback: false,
   };
 }

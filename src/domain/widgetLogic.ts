@@ -4,9 +4,11 @@ import type {
   ChecklistItem,
   Language,
   Scenario,
+  TemperatureUnit,
   WeatherForecastSnapshot,
   WidgetSnapshotPayload,
 } from '../types/models';
+import { getLocalePack } from '../i18n/localeRegistry.ts';
 import { formatTimeHHMM, getLocalizedScenarioName } from './logic.ts';
 import { getWeatherCompactHint } from './weatherLogic.ts';
 
@@ -18,6 +20,7 @@ export interface BuildWidgetSnapshotParams {
   weatherForecast: WeatherForecastSnapshot | null;
   showWeatherHint: boolean;
   language: Language;
+  temperatureUnit?: TemperatureUnit;
   darkTheme: boolean;
   now?: Date;
 }
@@ -34,13 +37,15 @@ export function buildWidgetSnapshot({
   weatherForecast,
   showWeatherHint,
   language,
+  temperatureUnit = 'C',
   darkTheme,
   now = new Date(),
 }: BuildWidgetSnapshotParams): WidgetSnapshotPayload {
-  const appName = language === 'en' ? 'Are You Sure?' : 'Emin misin?';
+  const pack = getLocalePack(language);
+  const appName = pack.ui.appName;
   const scenarioName = getLocalizedScenarioName(activeScenario, language);
   const weatherHint = showWeatherHint
-    ? getWeatherCompactHint(weatherForecast, language)
+    ? getWeatherCompactHint(weatherForecast, language, temperatureUnit)
     : null;
 
   const baseEnabledItems = activeScenario.items.filter((i) => i.enabled);
@@ -56,8 +61,12 @@ export function buildWidgetSnapshot({
         : done + missedCount;
 
     if (missedCount) {
-      const en = language === 'en';
-      const left = en ? `${missedCount} not checked` : `${missedCount} kaygı işaretlenmedi`;
+      const left =
+        language === 'tr'
+          ? `${missedCount} kaygı işaretlenmedi`
+          : language === 'en'
+            ? `${missedCount} not checked`
+            : pack.ui.home.readyHint(missedCount);
       return {
         status: 'in_progress',
         appName,
@@ -65,10 +74,34 @@ export function buildWidgetSnapshot({
         checkedCount: done,
         totalCount: total,
         completedTime,
-        headline: en ? 'Some checks missing' : 'Eksik kontrol var',
+        headline:
+          language === 'tr'
+            ? 'Eksik kontrol var'
+            : language === 'en'
+              ? 'Some checks missing'
+              : pack.ui.home.partialTitle,
         subline: `${completedTime} • ${done}/${total} • ${left}`,
         lockScreenCompact: `${completedTime} • ${done}/${total}`,
         lockScreenDetail: `${done}/${total} • ${left}`,
+        weatherHint,
+        updatedAt: now.toISOString(),
+        language,
+        darkTheme,
+      };
+    }
+
+    if (language === 'tr') {
+      return {
+        status: 'checked',
+        appName,
+        scenarioName,
+        checkedCount: done,
+        totalCount: total,
+        completedTime,
+        headline: 'İçin rahat olsun ✓',
+        subline: `✓ ${completedTime}'de ${done}/${total} kontrol edildi`,
+        lockScreenCompact: `✓ ${completedTime} • ${done}/${total}`,
+        lockScreenDetail: `✓ ${completedTime}'de ${done}/${total} kontrol edildi`,
         weatherHint,
         updatedAt: now.toISOString(),
         language,
@@ -102,10 +135,10 @@ export function buildWidgetSnapshot({
       checkedCount: done,
       totalCount: total,
       completedTime,
-      headline: 'İçin rahat olsun ✓',
-      subline: `✓ ${completedTime}'de ${done}/${total} kontrol edildi`,
+      headline: `${pack.ui.home.peaceTitle} ✓`,
+      subline: `✓ ${done}/${total} • ${completedTime}`,
       lockScreenCompact: `✓ ${completedTime} • ${done}/${total}`,
-      lockScreenDetail: `✓ ${completedTime}'de ${done}/${total} kontrol edildi`,
+      lockScreenDetail: `✓ ${done}/${total} • ${completedTime}`,
       weatherHint,
       updatedAt: now.toISOString(),
       language,
@@ -120,6 +153,28 @@ export function buildWidgetSnapshot({
   const remaining = Math.max(0, totalCount - checkedCount);
 
   if (checkedCount > 0) {
+    if (language === 'tr') {
+      return {
+        status: 'in_progress',
+        appName,
+        scenarioName,
+        checkedCount,
+        totalCount,
+        completedTime: null,
+        headline: `${checkedCount}/${totalCount} kontrol edildi`,
+        subline:
+          remaining === 0
+            ? 'Kaydetmek için "Evet, hazırım!" de'
+            : `Çıkmadan ${remaining} kontrol kaldı`,
+        lockScreenCompact: `${checkedCount}/${totalCount} • Devam ediyor`,
+        lockScreenDetail: `${checkedCount}/${totalCount} tamam (${remaining} kaldı)`,
+        weatherHint,
+        updatedAt: now.toISOString(),
+        language,
+        darkTheme,
+      };
+    }
+
     if (language === 'en') {
       return {
         status: 'in_progress',
@@ -149,13 +204,32 @@ export function buildWidgetSnapshot({
       checkedCount,
       totalCount,
       completedTime: null,
-      headline: `${checkedCount}/${totalCount} kontrol edildi`,
+      headline: `${checkedCount}/${totalCount} • ${scenarioName}`,
       subline:
         remaining === 0
-          ? 'Kaydetmek için "Evet, hazırım!" de'
-          : `Çıkmadan ${remaining} kontrol kaldı`,
-      lockScreenCompact: `${checkedCount}/${totalCount} • Devam ediyor`,
-      lockScreenDetail: `${checkedCount}/${totalCount} tamam (${remaining} kaldı)`,
+          ? pack.ui.home.readyButton
+          : pack.ui.home.readyHint(remaining),
+      lockScreenCompact: `${checkedCount}/${totalCount} • ${scenarioName}`,
+      lockScreenDetail: `${checkedCount}/${totalCount} (${pack.ui.home.readyHint(remaining)})`,
+      weatherHint,
+      updatedAt: now.toISOString(),
+      language,
+      darkTheme,
+    };
+  }
+
+  if (language === 'tr') {
+    return {
+      status: 'pending',
+      appName,
+      scenarioName,
+      checkedCount: 0,
+      totalCount,
+      completedTime: null,
+      headline: 'Çıkmadan emin ol',
+      subline: `${totalCount} kontrol seni bekliyor`,
+      lockScreenCompact: `0/${totalCount} • Emin misin?`,
+      lockScreenDetail: `Çıkmadan önce ${totalCount} hızlı kontrol`,
       weatherHint,
       updatedAt: now.toISOString(),
       language,
@@ -189,10 +263,10 @@ export function buildWidgetSnapshot({
     checkedCount: 0,
     totalCount,
     completedTime: null,
-    headline: 'Çıkmadan emin ol',
-    subline: `${totalCount} kontrol seni bekliyor`,
-    lockScreenCompact: `0/${totalCount} • Emin misin?`,
-    lockScreenDetail: `Çıkmadan önce ${totalCount} hızlı kontrol`,
+    headline: appName,
+    subline: pack.ui.home.readyHint(totalCount),
+    lockScreenCompact: `0/${totalCount} • ${appName}`,
+    lockScreenDetail: `${scenarioName} • ${pack.ui.home.readyHint(totalCount)}`,
     weatherHint,
     updatedAt: now.toISOString(),
     language,

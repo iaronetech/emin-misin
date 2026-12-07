@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
+import { toLocaleUpper } from '../i18n/languages';
 import { useApp } from '../store/AppContext';
 import { FONTS } from '../theme/tokens';
 import { BrandLogo } from './BrandLogo';
@@ -178,7 +179,7 @@ export function LaunchSplashOverlay({ onFinished }: LaunchSplashOverlayProps) {
             ]}
           >
             <Text style={[styles.wordmark, { color: palette.text }]}>
-              {t.appName.toLocaleUpperCase(lang === 'tr' ? 'tr-TR' : 'en-US')}
+              {toLocaleUpper(t.appName, lang)}
             </Text>
             <Text style={[styles.slogan, { color: palette.primary }]}>
               {t.appTagline}

@@ -2,12 +2,14 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Image,
+  LayoutAnimation,
   Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  UIManager,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -41,6 +43,12 @@ import {
   getWittyItemSubtitle,
   pickWittyPeaceSubtitle,
 } from '../../src/domain/wittyCopy';
+import { partitionDynamicAlerts } from '../../src/domain/smartContextLogic';
+import { toLocaleUpper } from '../../src/i18n/languages';
+import {
+  getLocalePack,
+  isItemRelevantForLanguage,
+} from '../../src/i18n/localeRegistry';
 import { openLocationInMaps } from '../../src/services/parkingLocation';
 import { useApp } from '../../src/store/AppContext';
 import { cardShadow, FONTS, RADII } from '../../src/theme/tokens';
@@ -86,6 +94,9 @@ export default function HomeScreen() {
 
   const router = useRouter();
   const lang = state.preferences.language;
+  const tempUnit = state.preferences.temperatureUnit ?? 'C';
+  const pack = getLocalePack(lang);
+  const misc = pack.dynamic.misc;
   const tone = state.preferences.notificationTone;
   const forecast = state.weather.enabled ? state.weather.snapshot : null;
 
@@ -102,6 +113,7 @@ export default function HomeScreen() {
     null
   );
   const [rushMode, setRushMode] = useState(false);
+  const [showAllDynamic, setShowAllDynamic] = useState(false);
   const [countdownNowMs, setCountdownNowMs] = useState(() => Date.now());
   const [celebrationCount, setCelebrationCount] = useState<number | null>(null);
   const [missingPromptOpen, setMissingPromptOpen] = useState(false);
@@ -114,14 +126,42 @@ export default function HomeScreen() {
   } | null>(null);
   const [editOrderMode, setEditOrderMode] = useState(false);
 
+  const animateLayout = () => {
+    if (Platform.OS !== 'web') {
+      if (
+        Platform.OS === 'android' &&
+        UIManager.setLayoutAnimationEnabledExperimental
+      ) {
+        UIManager.setLayoutAnimationEnabledExperimental(true);
+      }
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    }
+  };
+
   const visibleBaseItems = useMemo(
-    () => activeScenario.items.filter((i) => i.enabled),
-    [activeScenario.items]
+    () =>
+      activeScenario.items.filter(
+        (i) => i.enabled && isItemRelevantForLanguage(i.id, lang)
+      ),
+    [activeScenario.items, lang]
+  );
+
+  const dynamicPartition = useMemo(
+    () => partitionDynamicAlerts(weatherItems, smartAlertItems, 2),
+    [weatherItems, smartAlertItems]
+  );
+
+  const activeDynamicItems = useMemo(
+    () =>
+      showAllDynamic
+        ? [...dynamicPartition.visible, ...dynamicPartition.overflow]
+        : dynamicPartition.visible,
+    [dynamicPartition, showAllDynamic]
   );
 
   const allChecklistItems = useMemo(
-    () => [...weatherItems, ...smartAlertItems, ...visibleBaseItems],
-    [weatherItems, smartAlertItems, visibleBaseItems]
+    () => [...activeDynamicItems, ...visibleBaseItems],
+    [activeDynamicItems, visibleBaseItems]
   );
 
   const activeCountdownCount = Object.keys(state.itemCountdowns ?? {}).length;
@@ -246,7 +286,7 @@ export default function HomeScreen() {
     }
   };
 
-  const appWordmark = t.appName.toLocaleUpperCase(lang === 'tr' ? 'tr-TR' : 'en-US');
+  const appWordmark = toLocaleUpper(t.appName, lang);
 
   return (
     <SafeAreaView
@@ -302,12 +342,8 @@ export default function HomeScreen() {
                   ]}
                 >
                   {sessionComplete
-                    ? lang === 'en'
-                      ? 'VERIFIED'
-                      : 'DOĞRULANDI'
-                    : lang === 'en'
-                      ? 'PARTIAL'
-                      : 'KISMİ KAYIT'}
+                    ? toLocaleUpper(t.staySafe.statusSafe, lang)
+                    : toLocaleUpper(t.home.partialTitle, lang)}
                 </Text>
               </View>
             ) : (
@@ -390,9 +426,7 @@ export default function HomeScreen() {
               >
                 <View style={styles.peaceTopRow}>
                   <Text style={styles.peaceRecordTag}>
-                    {lang === 'en'
-                      ? `DEPARTURE LOG #${Math.max(1, state.sessions.length)}`
-                      : `ÇIKIŞ KAYDI #${Math.max(1, state.sessions.length)}`}
+                    {`${toLocaleUpper(t.tabs.history, lang)} #${Math.max(1, state.sessions.length)}`}
                   </Text>
                   <View style={styles.peaceTimeChip}>
                     <Text style={styles.peaceTimeChipText}>
@@ -481,7 +515,7 @@ export default function HomeScreen() {
                         <Text
                           style={[styles.mapMiniPillText, { color: palette.primary }]}
                         >
-                          {lang === 'en' ? 'Map ↗' : 'Harita ↗'}
+                          {misc.openMap}
                         </Text>
                       </Pressable>
                     ) : null}
@@ -535,7 +569,7 @@ export default function HomeScreen() {
                   <Text
                     style={[styles.miniBentoEyebrow, { color: palette.textMuted }]}
                   >
-                    {lang === 'en' ? 'HOME RADAR' : 'EV RADARI'}
+                    {toLocaleUpper(misc.homeRadarEyebrow, lang)}
                   </Text>
                   <Text
                     style={[
@@ -549,10 +583,8 @@ export default function HomeScreen() {
                     numberOfLines={1}
                   >
                     {state.homeLocation.enabled
-                      ? `● ${lang === 'en' ? 'Active' : 'Aktif'} · ${state.homeLocation.radiusMeters}m`
-                      : lang === 'en'
-                        ? '○ Inactive'
-                        : '○ Kapalı'}
+                      ? misc.radarActive(state.homeLocation.radiusMeters)
+                      : misc.radarOff}
                   </Text>
                 </Pressable>
 
@@ -570,16 +602,14 @@ export default function HomeScreen() {
                   <Text
                     style={[styles.miniBentoEyebrow, { color: palette.textMuted }]}
                   >
-                    {lang === 'en' ? 'PHOTO PROOF' : 'FOTOĞRAF KANIT'}
+                    {toLocaleUpper(misc.photoProofEyebrow, lang)}
                   </Text>
                   <Text
                     style={[styles.miniBentoVal, { color: palette.text }]}
                     numberOfLines={1}
                   >
                     {completedPhotoCount > 0
-                      ? lang === 'en'
-                        ? `${completedPhotoCount} Saved`
-                        : `${completedPhotoCount} Görsel Kayıtlı`
+                      ? misc.photosSaved(completedPhotoCount)
                       : t.home.viewHistory}
                   </Text>
                 </Pressable>
@@ -619,13 +649,12 @@ export default function HomeScreen() {
               <SwissBentoHeader
                 palette={palette}
                 lang={lang}
+                tempUnit={tempUnit}
                 checkedCount={checkedCount}
                 totalCount={totalCount}
                 allChecked={allChecked}
                 remainingHint={t.home.readyHint(remainingCount)}
-                allDoneLabel={
-                  lang === 'en' ? 'All worries cleared ✓' : 'Tüm kaygılar kapandı ✓'
-                }
+                allDoneLabel={misc.allDoneLabel}
                 weatherEnabled={state.weather.enabled}
                 forecast={forecast}
                 weatherLoading={weatherLoading}
@@ -633,9 +662,7 @@ export default function HomeScreen() {
                 calmDayHint={
                   forecast && !forecast.isFallbackLocation
                     ? forecast.locationLabel
-                    : lang === 'en'
-                      ? 'Clear day'
-                      : 'Sakin gün'
+                    : t.weather.calmDayHint
                 }
                 onRefreshWeather={() => void refreshWeather(true)}
                 onOpenWeatherSettings={() => router.push('/(tabs)/stay-safe')}
@@ -648,19 +675,27 @@ export default function HomeScreen() {
                   style={[styles.sectionEyebrow, { color: palette.textMuted }]}
                   numberOfLines={1}
                 >
-                  {lang === 'en' ? 'WORRY-BUSTER LIST' : 'KAYGI BERTARAF LİSTESİ'}
+                  {toLocaleUpper(
+                    lang === 'tr'
+                      ? 'KAYGI BERTARAF LİSTESİ'
+                      : lang === 'en'
+                        ? 'WORRY-BUSTER LIST'
+                        : getLocalizedScenarioName(activeScenario, lang),
+                    lang
+                  )}
                 </Text>
 
                 <View style={styles.sectionActions}>
                   {criticalItems.length > 0 ? (
                     <Pressable
-                      onPress={() => setRushMode((v) => !v)}
+                      onPress={() => {
+                        animateLayout();
+                        setRushMode((v) => !v);
+                      }}
                       hitSlop={6}
-                      accessibilityLabel={
-                        lang === 'en'
-                          ? 'Rush mode (critical only)'
-                          : 'Acele modu (sadece kritik)'
-                      }
+                      accessibilityRole="switch"
+                      accessibilityState={{ checked: rushMode }}
+                      accessibilityLabel={misc.rushBanner(criticalItems.length)}
                       style={({ pressed }) => [
                         styles.shuffleChipBtn,
                         {
@@ -683,8 +718,9 @@ export default function HomeScreen() {
                   <Pressable
                     onPress={shuffleJokes}
                     hitSlop={6}
+                    accessibilityRole="button"
                     accessibilityLabel={
-                      lang === 'en' ? 'Shuffle item jokes' : 'Esprileri yenile'
+                      lang === 'tr' ? 'Esprileri yenile' : 'Shuffle jokes'
                     }
                     style={({ pressed }) => [
                       styles.shuffleChipBtn,
@@ -705,6 +741,8 @@ export default function HomeScreen() {
                   <Pressable
                     onPress={() => setOptionalModalOpen(true)}
                     hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel={t.optionalChecks.modalTitle}
                     style={[
                       styles.inlineActionChip,
                       {
@@ -734,6 +772,8 @@ export default function HomeScreen() {
                       setItemEditorOpen(true);
                     }}
                     hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel={t.home.addItem}
                   >
                     <Text
                       style={[
@@ -771,6 +811,48 @@ export default function HomeScreen() {
                 </Pressable>
               ) : null}
 
+              {dynamicPartition.overflow.length > 0 && !rushMode ? (
+                <Pressable
+                  onPress={() => {
+                    animateLayout();
+                    setShowAllDynamic((v) => !v);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: showAllDynamic }}
+                  style={({ pressed }) => [
+                    styles.moreDynamicBtn,
+                    {
+                      backgroundColor: palette.primarySoft,
+                      borderColor: palette.primarySoftStrong,
+                      opacity: pressed ? 0.8 : 1,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="sparkles-outline"
+                    size={13}
+                    color={palette.primary}
+                  />
+                  <Text
+                    style={[
+                      styles.moreDynamicText,
+                      { color: palette.primary },
+                    ]}
+                  >
+                    {showAllDynamic
+                      ? t.smartAlerts.hideExtraBtn
+                      : t.smartAlerts.moreAlertsBtn(
+                          dynamicPartition.overflow.length
+                        )}
+                  </Text>
+                  <Ionicons
+                    name={showAllDynamic ? 'chevron-up' : 'chevron-down'}
+                    size={13}
+                    color={palette.primary}
+                  />
+                </Pressable>
+              ) : null}
+
               {rushMode && criticalItems.length > 0 ? (
                 <View
                   style={[
@@ -783,13 +865,11 @@ export default function HomeScreen() {
                 >
                   <Ionicons name="flash" size={14} color={palette.danger} />
                   <Text style={[styles.rushBannerText, { color: palette.danger }]}>
-                    {lang === 'en'
-                      ? `Rush Mode · Critical worries only (${criticalItems.length})`
-                      : `Acele Modu · Sadece kritik kaygılar (${criticalItems.length})`}
+                    {misc.rushBanner(criticalItems.length)}
                   </Text>
                   <Pressable onPress={() => setRushMode(false)} hitSlop={6}>
                     <Text style={[styles.rushBannerReset, { color: palette.danger }]}>
-                      {lang === 'en' ? 'Show all' : 'Tümü'}
+                      {misc.showAll}
                     </Text>
                   </Pressable>
                 </View>
@@ -862,12 +942,8 @@ export default function HomeScreen() {
                         isLast={index === displayedChecklistItems.length - 1}
                         smartTagLabel={
                           isSmart
-                            ? lang === 'en'
-                              ? 'Smart'
-                              : 'Akıllı'
-                            : lang === 'en'
-                              ? 'Weather'
-                              : 'Hava'
+                            ? t.smartAlerts.badgeLabel
+                            : t.weather.badgeLabel
                         }
                         criticalLabel={t.home.criticalBadge}
                         addPhotoLabel={t.home.addPhoto}
@@ -877,11 +953,11 @@ export default function HomeScreen() {
                         onOpenReminder={() => setReminderModalItem(item)}
                         onOpenCountdown={() => setCountdownModalItem(item)}
                         onOpenQuickMessage={() => setQuickMessageItem(item)}
-                        onDismissWeather={() =>
-                          isSmart
-                            ? dismissSmartAlert(item.id)
-                            : dismissWeatherSuggestion(item.id)
-                        }
+                        onDismissWeather={() => {
+                          animateLayout();
+                          if (isSmart) dismissSmartAlert(item.id);
+                          else dismissWeatherSuggestion(item.id);
+                        }}
                         onOpenPhotoPicker={() => setPhotoSheetItem(item)}
                         onViewPhoto={() => {
                           if (!entry?.photoUri) return;
@@ -978,13 +1054,9 @@ export default function HomeScreen() {
                 ]}
               >
                 {checkedCount === 0
-                  ? lang === 'en'
-                    ? 'Check one first'
-                    : 'Önce bir bak istersen'
+                  ? t.home.readyHint(remainingCount)
                   : allChecked
-                    ? lang === 'en'
-                      ? "All set, I'm out!"
-                      : 'Kafam rahat, çıkıyorum!'
+                    ? t.home.readyButton
                     : t.home.readyButton}
               </Text>
 
@@ -1010,7 +1082,15 @@ export default function HomeScreen() {
                     },
                   ]}
                 >
-                  {lang === 'en' ? 'CONFIRM' : 'ONAYLA'} →
+                  {toLocaleUpper(
+                    lang === 'tr'
+                      ? 'ONAYLA'
+                      : lang === 'en'
+                        ? 'CONFIRM'
+                        : t.modals.save,
+                    lang
+                  )}{' '}
+                  →
                 </Text>
               </View>
             </Pressable>
@@ -1175,14 +1255,15 @@ export default function HomeScreen() {
           if (data.id && editingItem) {
             updateItem(activeScenario.id, {
               ...editingItem,
-              title: lang === 'en' ? editingItem.title : data.title,
+              title: data.title,
               titleEn: lang === 'en' ? data.title : editingItem.titleEn,
-              subtitle: lang === 'en' ? editingItem.subtitle : data.subtitle,
+              subtitle: data.subtitle,
               subtitleEn: lang === 'en' ? data.subtitle : editingItem.subtitleEn,
-              pastLabel: lang === 'en' ? editingItem.pastLabel : data.pastLabel,
+              pastLabel: data.pastLabel,
               pastLabelEn: lang === 'en' ? data.pastLabel : editingItem.pastLabelEn,
               icon: data.icon,
               isCritical: data.isCritical,
+              isUserEdited: true,
             });
           } else {
             addItem(activeScenario.id, {
@@ -1359,6 +1440,20 @@ const styles = StyleSheet.create({
   },
   restoreWeatherText: {
     fontFamily: FONTS.semibold,
+    fontSize: 12,
+  },
+  moreDynamicBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+  },
+  moreDynamicText: {
+    fontFamily: FONTS.displaySemi,
     fontSize: 12,
   },
   rushBanner: {

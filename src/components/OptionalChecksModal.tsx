@@ -18,11 +18,18 @@ import {
 } from '../domain/logic';
 import {
   BUILT_IN_OPTIONAL_CATALOG,
+  getShadowedCatalogIdsForScenario,
   matchesSearchQuery,
   resolveEffectiveCritical,
 } from '../domain/optionalCatalog';
 import { getItemEmoji, getWittyItemSubtitle } from '../domain/wittyCopy';
-import { useApp } from '../store/AppContext';
+import {
+  isItemRelevantForLanguage,
+  resolveLocalizedItemSubtitle,
+  resolveLocalizedItemTitle,
+  resolveLocalizedPastLabel,
+} from '../i18n/localeRegistry';
+import { useAppCore } from '../store/AppContext';
 import { FONTS, getItemVisualTone, RADII } from '../theme/tokens';
 import type {
   ChecklistItem,
@@ -53,7 +60,7 @@ export function OptionalChecksModal({
     toggleItemCritical,
     addCustomOptionalItem,
     deleteCustomOptionalItem,
-  } = useApp();
+  } = useAppCore();
 
   const lang = state.preferences.language;
   const [category, setCategory] = useState<FilterKey>('defaults');
@@ -76,15 +83,29 @@ export function OptionalChecksModal({
     return ids;
   }, [state.customOptionalItems]);
 
-  // Built-in / scenario items not originating from optional catalog
+  // Built-in / scenario items not originating from optional catalog (culturally filtered)
   const defaultScenarioItems = useMemo(
-    () => activeScenario.items.filter((it) => !optionalIds.has(it.id)),
-    [activeScenario.items, optionalIds]
+    () =>
+      activeScenario.items.filter(
+        (it) => !optionalIds.has(it.id) && isItemRelevantForLanguage(it.id, lang)
+      ),
+    [activeScenario.items, optionalIds, lang]
+  );
+
+  const shadowedCatalogIds = useMemo(
+    () => getShadowedCatalogIdsForScenario(activeScenario.items),
+    [activeScenario.items]
   );
 
   const allCatalog = useMemo<OptionalCatalogItem[]>(
-    () => [...state.customOptionalItems, ...BUILT_IN_OPTIONAL_CATALOG],
-    [state.customOptionalItems]
+    () => [
+      ...state.customOptionalItems,
+      ...BUILT_IN_OPTIONAL_CATALOG.filter(
+        (it) =>
+          isItemRelevantForLanguage(it.id, lang) && !shadowedCatalogIds.has(it.id)
+      ),
+    ],
+    [state.customOptionalItems, lang, shadowedCatalogIds]
   );
 
   const totalActiveCount = useMemo(
@@ -129,12 +150,11 @@ export function OptionalChecksModal({
     if (!isSearching) return [];
     return defaultScenarioItems.filter((item) =>
       matchesSearchQuery(trimmedQuery, [
+        resolveLocalizedItemTitle(item, lang),
+        resolveLocalizedItemSubtitle(item, lang),
+        resolveLocalizedPastLabel(item, lang),
         item.title,
         item.titleEn,
-        item.subtitle,
-        item.subtitleEn,
-        item.pastLabel,
-        item.pastLabelEn,
         getWittyItemSubtitle(item, lang, humorSeed, itemHumorBumps[item.id] ?? 0),
         t.optionalChecks.catDefaults,
       ])
@@ -153,12 +173,11 @@ export function OptionalChecksModal({
     if (!isSearching) return [];
     return allCatalog.filter((item) =>
       matchesSearchQuery(trimmedQuery, [
+        resolveLocalizedItemTitle(item, lang),
+        resolveLocalizedItemSubtitle(item, lang),
+        resolveLocalizedPastLabel(item, lang),
         item.title,
         item.titleEn,
-        item.subtitle,
-        item.subtitleEn,
-        item.pastLabel,
-        item.pastLabelEn,
         getWittyItemSubtitle(item, lang, humorSeed, itemHumorBumps[item.id] ?? 0),
         categoryLabelMap[item.category],
       ])
@@ -303,7 +322,7 @@ export function OptionalChecksModal({
     const effectiveCritical = scenarioMatch
       ? scenarioMatch.isCritical
       : resolveEffectiveCritical(item, state.criticalOverrides);
-    const title = lang === 'en' && item.titleEn ? item.titleEn : item.title;
+    const title = resolveLocalizedItemTitle(item, lang);
     const subtitle = getWittyItemSubtitle(
       item,
       lang,

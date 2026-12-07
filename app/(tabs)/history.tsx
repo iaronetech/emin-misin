@@ -20,7 +20,12 @@ import {
 } from '../../src/domain/logic';
 import { getItemEmoji } from '../../src/domain/wittyCopy';
 import { openLocationInMaps } from '../../src/services/parkingLocation';
-import { useApp } from '../../src/store/AppContext';
+import { toLocaleUpper } from '../../src/i18n/languages';
+import {
+  getLocalePack,
+  resolveLocalizedScenarioName,
+} from '../../src/i18n/localeRegistry';
+import { useAppCore } from '../../src/store/AppContext';
 import {
   cardShadow,
   FONTS,
@@ -29,7 +34,7 @@ import {
 } from '../../src/theme/tokens';
 
 export default function HistoryScreen() {
-  const { palette, t, state } = useApp();
+  const { palette, t, state } = useAppCore();
   const lang = state.preferences.language;
 
   const [scenarioFilter, setScenarioFilter] = useState<string>('all');
@@ -65,7 +70,7 @@ export default function HistoryScreen() {
               { color: palette.text, fontFamily: FONTS.display },
             ]}
           >
-            {t.history.title.toLocaleUpperCase(lang === 'tr' ? 'tr-TR' : 'en-US')}
+            {toLocaleUpper(t.history.title, lang)}
           </Text>
           <Text
             style={[
@@ -228,10 +233,14 @@ export default function HistoryScreen() {
 
                     <View style={styles.sessionsStack}>
                       {group.sessions.map((session) => {
-                        const scName =
-                          lang === 'en' && session.scenarioNameEn
-                            ? session.scenarioNameEn
-                            : session.scenarioName;
+                        const scName = resolveLocalizedScenarioName(
+                          {
+                            id: session.scenarioId,
+                            name: session.scenarioName,
+                            nameEn: session.scenarioNameEn,
+                          },
+                          lang
+                        );
 
                         return (
                           <View
@@ -291,7 +300,8 @@ export default function HistoryScreen() {
                                 style={{
                                   color: palette.textSecondary,
                                   fontFamily: FONTS.semibold,
-                                  fontSize: 13,
+                                  fontSize: 12.5,
+                                  paddingHorizontal: 14,
                                   paddingVertical: 8,
                                 }}
                               >
@@ -351,7 +361,7 @@ export default function HistoryScreen() {
                                             },
                                           ]}
                                         >
-                                          {lang === 'en' ? 'Map ↗' : 'Harita ↗'}
+                                          {getLocalePack(lang).dynamic.misc.openMap}
                                         </Text>
                                       </Pressable>
                                     ) : null}

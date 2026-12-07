@@ -1,0 +1,12 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Tem certeza?",
+    "NSCameraUsageDescription": "A câmera é usada para tirar fotos opcionais da porta ou do fogão antes de sair de casa.",
+    "NSPhotoLibraryUsageDescription": "O acesso à galeria é usado para anexar provas visuais opcionais aos seus registros.",
+    "NSLocationWhenInUseUsageDescription": "A localização é usada para salvar onde você estacionou, definir sua casa e buscar o clima local.",
+    "NSLocationAlwaysAndWhenInUseUsageDescription": "A localização em segundo plano envia lembretes quando você sai de casa e zera a lista ao voltar."
+  },
+  "android": {
+    "app_name": "Tem certeza?"
+  }
+}

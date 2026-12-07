@@ -4,6 +4,7 @@ import type {
   Language,
   SavedLocationProof,
 } from '../types/models';
+import { getLocalePack } from '../i18n/localeRegistry.ts';
 import { getItemEmoji } from './wittyCopy.ts';
 
 // === 1. APPLIANCE / COOKING COUNTDOWN TIMER ===
@@ -36,7 +37,7 @@ export function getRemainingCountdownMs(
 }
 
 export function formatCountdownRemaining(ms: number, lang: Language): string {
-  if (ms <= 0) return lang === 'en' ? 'Done!' : 'Süre doldu!';
+  if (ms <= 0) return getLocalePack(lang).dynamic.misc.countdownDone;
   const totalSec = Math.ceil(ms / 1000);
   const hours = Math.floor(totalSec / 3600);
   const mins = Math.floor((totalSec % 3600) / 60);
@@ -76,72 +77,37 @@ export function getQuickMessageTemplates(
   contactName?: string
 ): QuickMessageTemplate[] {
   const greet = contactName?.trim() ? `${contactName.trim()}, ` : '';
-  if (lang === 'en') {
-    return [
-      {
-        id: 'left-safe',
-        label: '🚪 Left home',
-        text: `${greet}just headed out! Everything is locked and checked ✓`,
-      },
-      {
-        id: 'arrived-safe',
-        label: '✅ Arrived safely',
-        text: `${greet}made it here safely! No need to worry ✓`,
-      },
-      {
-        id: 'on-my-way',
-        label: '🚗 On my way',
-        text: `${greet}on my way now, see you soon!`,
-      },
-      {
-        id: 'checked-home',
-        label: '🔐 House sealed',
-        text: `${greet}door locked, stove off, keys in hand — heading out!`,
-      },
-    ];
-  }
-  return [
-    {
-      id: 'left-safe',
-      label: '🚪 Evden çıktım',
-      text: `${greet}evden çıktım! Kapı kilitli, her şey kontrol altında ✓`,
-    },
-    {
-      id: 'arrived-safe',
-      label: '✅ Güvenle vardım',
-      text: `${greet}güvenle vardım, aklın kalmasın ✓`,
-    },
-    {
-      id: 'on-my-way',
-      label: '🚗 Yoldayım',
-      text: `${greet}yola çıktım, birazdan oradayım!`,
-    },
-    {
-      id: 'checked-home',
-      label: '🔐 Ev mühürlü',
-      text: `${greet}kapı kilitli, ocak kapalı, anahtar cepte — çıkıyorum!`,
-    },
-  ];
+  return getLocalePack(lang).dynamic.quickMessages(greet);
 }
 
 /**
- * Strips formatting from phone numbers and normalizes Turkish local 05XX numbers to 905XX for wa.me links.
+ * Strips formatting from phone numbers and normalizes Turkish local 05XX numbers to 905XX
+ * ONLY when the active locale is Turkish (preserving international prefixes for all other locales).
  */
-export function normalizePhoneForWhatsApp(raw: string): string {
+export function normalizePhoneForWhatsApp(
+  raw: string,
+  lang: Language = 'tr'
+): string {
   const digits = raw.replace(/\D/g, '');
   if (!digits) return '';
   if (digits.startsWith('00')) return digits.slice(2);
-  if (digits.length === 11 && digits.startsWith('05')) {
-    return `90${digits.slice(1)}`;
-  }
-  if (digits.length === 10 && digits.startsWith('5')) {
-    return `90${digits}`;
+  if (lang === 'tr') {
+    if (digits.length === 11 && digits.startsWith('05')) {
+      return `90${digits.slice(1)}`;
+    }
+    if (digits.length === 10 && digits.startsWith('5')) {
+      return `90${digits}`;
+    }
   }
   return digits;
 }
 
-export function buildWhatsAppUrl(phone: string, text: string): string {
-  const cleaned = normalizePhoneForWhatsApp(phone);
+export function buildWhatsAppUrl(
+  phone: string,
+  text: string,
+  lang: Language = 'tr'
+): string {
+  const cleaned = normalizePhoneForWhatsApp(phone, lang);
   const encoded = encodeURIComponent(text);
   return cleaned
     ? `https://wa.me/${cleaned}?text=${encoded}`
@@ -191,7 +157,13 @@ export function computeWorryReportCard(
   for (const s of sessions) {
     for (const ev of s.events) {
       totalWorriesSilenced += 1;
-      const title = lang === 'en' && ev.titleEn ? ev.titleEn : ev.title;
+      const packItem = getLocalePack(lang).items[ev.itemId];
+      const title =
+        lang === 'tr'
+          ? ev.title
+          : lang === 'en'
+            ? ev.titleEn || packItem?.title || ev.title
+            : packItem?.title || ev.titleEn || ev.title;
       const emoji = getItemEmoji(ev);
       const prev = checkCounts.get(ev.itemId);
       checkCounts.set(ev.itemId, {
@@ -225,6 +197,52 @@ export function computeWorryReportCard(
     Array.from(checkCounts.values()).sort((a, b) => b.count - a.count)[0] ?? null;
   const topPhotoWorry =
     Array.from(photoCounts.values()).sort((a, b) => b.count - a.count)[0] ?? null;
+
+  if (lang !== 'tr' && lang !== 'en') {
+    const wr = getLocalePack(lang).dynamic.worryReport;
+    let rankEmoji = '🐣';
+    let rankTitle = wr.ranks.rookie;
+    let rankSubtitle =
+      totalWorriesSilenced > 0 ? wr.subtitleActive(totalWorriesSilenced) : wr.subtitleZero;
+
+    if (totalWorriesSilenced >= 50) {
+      rankEmoji = '🏆';
+      rankTitle = wr.ranks.zen;
+    } else if (totalWorriesSilenced >= 15) {
+      rankEmoji = '🛡️';
+      rankTitle = wr.ranks.master;
+    } else if (totalWorriesSilenced > 0) {
+      rankEmoji = '✨';
+      rankTitle = wr.ranks.cautious;
+    }
+
+    const highlights: string[] = [];
+    if (topPhotoWorry) {
+      highlights.push(`📸 ${wr.highlightPhoto(topPhotoWorry.title, topPhotoWorry.count)}`);
+    }
+    if (parkingSavesCount > 0) {
+      highlights.push(wr.highlightParking(parkingSavesCount));
+    }
+    if (highlights.length === 0) {
+      highlights.push(
+        topWorry
+          ? `${topWorry.emoji} ${topWorry.title} (${topWorry.count}×)`
+          : wr.highlightDefault
+      );
+    }
+
+    return {
+      rankEmoji,
+      rankTitle,
+      rankSubtitle,
+      totalWorriesSilenced,
+      totalDepartures: sessions.length,
+      parkingSavesCount,
+      topWorry,
+      topPhotoWorry,
+      highlights,
+    };
+  }
 
   // Assign a witty persona rank
   let rankEmoji = '🐣';

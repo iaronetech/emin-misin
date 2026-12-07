@@ -1,4 +1,5 @@
-export type Language = 'tr' | 'en';
+export type Language = 'tr' | 'en' | 'de' | 'ja' | 'es' | 'fr' | 'ko' | 'pt' | 'it';
+export type TemperatureUnit = 'C' | 'F';
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type NotificationTone = 'calm' | 'friendly' | 'troll';
 export type NotificationSoundId =
@@ -10,9 +11,20 @@ export type NotificationSoundId =
   | 'power-switch'
   | 'timer-ding'
   | 'cat-meow'
+  | 'dog-bark'
   | 'keys-jingle'
   | 'door-knock'
   | 'rain-drop'
+  | 'card-beep'
+  | 'zipper-zip'
+  | 'perfume-spritz'
+  | 'message-pop'
+  | 'cabin-chime'
+  | 'earbud-connect'
+  | 'paper-stamp'
+  | 'bike-bell'
+  | 'coffee-pour'
+  | 'sparkle-shing'
   | 'soft-chime'
   | 'silent';
 export type PhotoRetentionDays = 7 | 30 | 0; // 0 = never auto-delete
@@ -137,6 +149,8 @@ export interface OptionalCatalogItem {
   supportsReminder?: boolean;
   supportsCountdown?: boolean;
   supportsQuickMessage?: boolean;
+  /** True after the user manually edits the item's title/subtitle/pastLabel. */
+  isUserEdited?: boolean;
 }
 
 export type WeatherSuggestionKind =
@@ -177,6 +191,8 @@ export interface ChecklistItem {
   supportsReminder?: boolean;
   supportsCountdown?: boolean;
   supportsQuickMessage?: boolean;
+  /** True after the user manually edits the item's title/subtitle/pastLabel. */
+  isUserEdited?: boolean;
 }
 
 export interface WeatherForecastSnapshot {
@@ -321,6 +337,7 @@ export interface HomeLocationConfig {
 export interface UserPreferences {
   language: Language;
   languageManuallySet: boolean;
+  temperatureUnit?: TemperatureUnit;
   themeMode: ThemeMode;
   notificationTone: NotificationTone;
   notificationSound: NotificationSoundId;

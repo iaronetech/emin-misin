@@ -2,12 +2,13 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useApp } from '../store/AppContext';
+import { useAppCore, useBanner } from '../store/AppContext';
 import { cardShadow, FONTS, RADII } from '../theme/tokens';
 import { BrandLogo } from './BrandLogo';
 
 export function InAppNotificationBanner() {
-  const { inAppBanner, dismissBanner, palette, state, t } = useApp();
+  const { inAppBanner, dismissBanner } = useBanner();
+  const { palette, state, t } = useAppCore();
   const insets = useSafeAreaInsets();
 
   if (!inAppBanner) return null;
@@ -64,7 +65,7 @@ export function InAppNotificationBanner() {
                   { color: accentColor, fontFamily: FONTS.semibold },
                 ]}
               >
-                {state.preferences.language === 'en' ? 'now' : 'şimdi'}
+                {state.preferences.language === 'tr' ? 'şimdi' : '•'}
               </Text>
             ) : null}
           </View>

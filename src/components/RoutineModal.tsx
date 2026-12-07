@@ -61,9 +61,7 @@ export function RoutineModal({ visible, onClose, onSave }: RoutineModalProps) {
   const stepMinute = (delta: number) => setMinute((m) => (m + delta + 60) % 60);
 
   const handleSave = () => {
-    const cleanLabel =
-      label.trim() ||
-      (lang === 'en' ? 'Morning Departure' : 'Sabah Çıkışı');
+    const cleanLabel = label.trim() || t.modals.routineLabelPlaceholder;
     onSave({
       label: cleanLabel,
       hour,

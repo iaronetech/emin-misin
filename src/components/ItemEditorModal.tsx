@@ -12,6 +12,12 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import {
+  getLocalePack,
+  resolveLocalizedItemSubtitle,
+  resolveLocalizedItemTitle,
+  resolveLocalizedPastLabel,
+} from '../i18n/localeRegistry';
 import { useApp } from '../store/AppContext';
 import { RADII } from '../theme/tokens';
 import type { ChecklistItem, ItemIconName } from '../types/models';
@@ -66,7 +72,7 @@ export function ItemEditorModal({
   onDelete,
 }: ItemEditorModalProps) {
   const { palette, t, state } = useApp();
-  const isEn = state.preferences.language === 'en';
+  const lang = state.preferences.language;
 
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
@@ -77,17 +83,9 @@ export function ItemEditorModal({
   useEffect(() => {
     if (visible) {
       if (editingItem) {
-        setTitle(isEn && editingItem.titleEn ? editingItem.titleEn : editingItem.title);
-        setSubtitle(
-          isEn && editingItem.subtitleEn
-            ? editingItem.subtitleEn
-            : editingItem.subtitle
-        );
-        setPastLabel(
-          isEn && editingItem.pastLabelEn
-            ? editingItem.pastLabelEn
-            : editingItem.pastLabel
-        );
+        setTitle(resolveLocalizedItemTitle(editingItem, lang));
+        setSubtitle(resolveLocalizedItemSubtitle(editingItem, lang));
+        setPastLabel(resolveLocalizedPastLabel(editingItem, lang));
         setIcon(editingItem.icon);
         setIsCritical(editingItem.isCritical);
       } else {
@@ -98,7 +96,7 @@ export function ItemEditorModal({
         setIsCritical(false);
       }
     }
-  }, [visible, editingItem, isEn]);
+  }, [visible, editingItem, lang]);
 
   const handleSave = () => {
     const cleanTitle = title.trim();
@@ -108,7 +106,7 @@ export function ItemEditorModal({
       title: cleanTitle,
       subtitle:
         subtitle.trim() ||
-        (isEn ? 'One quick check for peace of mind.' : 'İçin rahat olsun diye hızlı kontrol.'),
+        getLocalePack(lang).dynamic.misc.customDefaultSubtitle,
       pastLabel: pastLabel.trim() || cleanTitle.replace(/\?+$/, ''),
       icon,
       isCritical,
