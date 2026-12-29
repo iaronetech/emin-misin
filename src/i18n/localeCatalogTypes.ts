@@ -73,12 +73,12 @@ export interface LocaleDynamicCopy {
   };
   quickMessages: (
     greet: string
-  ) => Array<{ id: string; label: string; text: string }>;
+  ) => { id: string; label: string; text: string }[];
   medReminderBadge: {
     hourly: (hours: number) => string;
     off: string;
   };
-  medReminderCopy: (note: string) => Array<{ title: string; body: string }>;
+  medReminderCopy: (note: string) => { title: string; body: string }[];
   geofenceCopy: (
     tone: NotificationTone,
     checked: boolean,
@@ -138,7 +138,7 @@ export interface LocalePack {
   customFallbacks: string[];
   routineJokes: string[];
   peaceQuips: (time: string, count: number) => string[];
-  trollPools: Record<TrollContextKey, Array<{ title: string; body: string }>>;
+  trollPools: Record<TrollContextKey, { title: string; body: string }[]>;
   sounds: Record<NotificationSoundId, LocalizedSoundEntry>;
   dynamic: LocaleDynamicCopy;
 }

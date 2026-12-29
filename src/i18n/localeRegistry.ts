@@ -60,6 +60,11 @@ export function isItemRelevantForLanguage(
   return !hidden.includes(itemId);
 }
 
+// Saved sessions keep the alert ID and localized copy, but omit the runtime flags.
+function isSavedAlert(id: string | undefined) {
+  return id?.startsWith('weather-') || id?.startsWith('smart-');
+}
+
 /**
  * Resolves the localized title for any built-in, optional, dynamic, or user-created item.
  * - Dynamic items (`isWeatherSuggestion` / `isSmartAlert`) already carry localized runtime text.
@@ -80,7 +85,7 @@ export function resolveLocalizedItemTitle(
   if (item.isUserEdited) {
     return item.title;
   }
-  if (item.isWeatherSuggestion || item.isSmartAlert) {
+  if (item.isWeatherSuggestion || item.isSmartAlert || isSavedAlert(item.id)) {
     return lang === 'en' && item.titleEn ? item.titleEn : item.title;
   }
   const entry = getLocalePack(lang).items[item.id];
@@ -128,7 +133,7 @@ export function resolveLocalizedPastLabel(
     return item.pastLabel;
   }
   const lookupId = item.itemId ?? item.id;
-  if (item.isWeatherSuggestion || item.isSmartAlert) {
+  if (item.isWeatherSuggestion || item.isSmartAlert || isSavedAlert(lookupId)) {
     return lang === 'en' && item.pastLabelEn ? item.pastLabelEn : item.pastLabel;
   }
   if (lookupId) {

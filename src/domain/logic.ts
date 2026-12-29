@@ -14,6 +14,7 @@ import type {
 import { getLocaleTag } from '../i18n/languages.ts';
 import {
   getLocalePack,
+  isItemRelevantForLanguage,
   resolveLocalizedItemSubtitle,
   resolveLocalizedItemTitle,
   resolveLocalizedPastLabel,
@@ -45,6 +46,7 @@ export function getLocalizedPastLabel(
   item: Pick<ChecklistItem, 'pastLabel' | 'pastLabelEn' | 'title' | 'titleEn'> & {
     id?: string;
     itemId?: string;
+    isUserEdited?: boolean;
     isWeatherSuggestion?: boolean;
     isSmartAlert?: boolean;
   },
@@ -87,6 +89,42 @@ export function resetActiveDeparture(
   };
 }
 
+/** Folding alerts or turning on rush mode changes presentation only. */
+export function getChecklistItems(
+  scenario: Scenario,
+  language: Language,
+  alerts: ChecklistItem[] = []
+): ChecklistItem[] {
+  return [...alerts, ...scenario.items].filter(
+    (item) => item.enabled && isItemRelevantForLanguage(item.id, language)
+  );
+}
+
+export function hasUnsavedChecks(active: ActiveDepartureState): boolean {
+  return !active.completedSessionId && Object.keys(active.entries).length > 0;
+}
+
+export function buildCheckEvents(
+  items: ChecklistItem[],
+  entries: ActiveDepartureState['entries'],
+  makeEventId: () => string
+): CheckEvent[] {
+  return items.filter((it) => Boolean(entries[it.id])).map((it) => ({
+    id: makeEventId(),
+    itemId: it.id,
+    isUserEdited: it.isUserEdited,
+    title: it.title,
+    titleEn: it.titleEn,
+    pastLabel: it.pastLabel,
+    pastLabelEn: it.pastLabelEn,
+    icon: it.icon,
+    isCritical: it.isCritical,
+    checkedAt: entries[it.id].checkedAt,
+    photoUri: entries[it.id].photoUri,
+    location: entries[it.id].location,
+  }));
+}
+
 export function buildMissedChecks(
   items: ChecklistItem[],
   entries: ActiveDepartureState['entries']
@@ -95,6 +133,7 @@ export function buildMissedChecks(
     .filter((it) => !entries[it.id])
     .map((it) => ({
       itemId: it.id,
+      isUserEdited: it.isUserEdited,
       title: it.title,
       titleEn: it.titleEn,
       isCritical: it.isCritical,
@@ -118,7 +157,7 @@ export function formatMissedTitles(session: CheckSession, language: Language): s
     .sort((a, b) => Number(b.isCritical) - Number(a.isCritical))
     .map((m) =>
       resolveLocalizedItemTitle(
-        { id: m.itemId, title: m.title, titleEn: m.titleEn },
+        { ...m, id: m.itemId },
         language
       )
     )
@@ -129,6 +168,8 @@ export interface PendingGeofenceEvent {
   type: 'enter' | 'exit';
   at: string;
   outcome: 'reminded' | 'reassured' | 'reset';
+  radarGeneration?: string;
+  regionId?: string;
 }
 
 /** Merges events recorded by the background task into the live app state. */
@@ -138,15 +179,31 @@ export function applyGeofenceEvents(
 ): AppPersistedState {
   let next = state;
   for (const ev of events) {
-    const completedAt = next.active.completedAt;
-    if (
-      ev.type === 'enter' &&
-      next.active.completedSessionId &&
-      (!completedAt || Date.parse(completedAt) <= Date.parse(ev.at))
-    ) {
-      next = { ...next, active: resetActiveDeparture(next.active) };
+    if (ev.radarGeneration !== state.homeLocation.radarGeneration) continue;
+    const at = Date.parse(ev.at);
+    if (!Number.isFinite(at)) continue;
+    let { active } = next;
+    const homeLocation = { ...next.homeLocation };
+    const lastEntry = homeLocation.lastEnteredAt ??
+      (homeLocation.lastEvent?.type === 'enter' ? homeLocation.lastEvent.at : undefined);
+    if (lastEntry) homeLocation.lastEnteredAt = lastEntry;
+    if (ev.type === 'enter' && (!lastEntry || at > Date.parse(lastEntry))) {
+      homeLocation.lastEnteredAt = ev.at;
+      // A delayed background event can arrive after a new check has started.
+      const entries = Object.fromEntries(
+        Object.entries(active.entries).filter(([, entry]) => Date.parse(entry.checkedAt) > at)
+      );
+      active = active.completedAt && Date.parse(active.completedAt) > at
+        ? { ...active, entries }
+        : { ...active, entries, completedSessionId: null, completedAt: null };
     }
-    next = { ...next, homeLocation: { ...next.homeLocation, lastEvent: ev } };
+    if (!homeLocation.lastEvent || at >= Date.parse(homeLocation.lastEvent.at)) {
+      homeLocation.lastEvent = {
+        type: ev.type, at: ev.at, outcome: ev.outcome,
+        ...(ev.regionId && { regionId: ev.regionId }),
+      };
+    }
+    next = { ...next, active, homeLocation };
   }
   return next;
 }
@@ -166,10 +223,14 @@ export interface GeofenceExitDecision {
 export function evaluateGeofenceExit(
   sessions: CheckSession[],
   now: Date = new Date(),
-  windowMinutes: number = RECENT_CHECK_WINDOW_MINUTES
+  windowMinutes: number = RECENT_CHECK_WINDOW_MINUTES,
+  lastEnteredAt?: string
 ): GeofenceExitDecision {
   // A bedtime check says nothing about having left the house safely.
-  const departures = sessions.filter((s) => s.scenarioId !== 'before-bed');
+  const after = lastEnteredAt ? Date.parse(lastEnteredAt) : -Infinity;
+  const departures = sessions.filter(
+    (s) => s.scenarioId !== 'before-bed' && Date.parse(s.completedAt) > after
+  );
   if (departures.length === 0) {
     return { kind: 'remind', minutesSinceLastCheck: null, lastSession: null };
   }
@@ -199,6 +260,18 @@ export function evaluateGeofenceExit(
     minutesSinceLastCheck: diffMin,
     lastSession: latest,
   };
+}
+
+/** Look at queued returns without consuming them ahead of the foreground merge. */
+export function decideHomeExit(
+  state: AppPersistedState,
+  now: Date,
+  pending: PendingGeofenceEvent[] = []
+): GeofenceExitDecision {
+  const { homeLocation, sessions } = applyGeofenceEvents(state, pending);
+  const enteredAt = homeLocation.lastEnteredAt ??
+    (homeLocation.lastEvent?.type === 'enter' ? homeLocation.lastEvent.at : undefined);
+  return evaluateGeofenceExit(sessions, now, RECENT_CHECK_WINDOW_MINUTES, enteredAt);
 }
 
 export function buildGeofenceNotificationCopy(
@@ -389,13 +462,18 @@ export function computePeaceStats(
   let totalChecks = 0;
   let photoProofsCount = 0;
   let todayDepartures = 0;
+  let totalDepartures = 0;
+  let partialDepartures = 0;
   const uniqueDays = new Set<string>();
 
   for (const session of sessions) {
-    const dayKey = formatLocalDateKey(new Date(session.completedAt));
-    uniqueDays.add(dayKey);
-    if (dayKey === todayKey) {
-      todayDepartures += 1;
+    if (isSessionComplete(session)) {
+      const dayKey = formatLocalDateKey(new Date(session.completedAt));
+      uniqueDays.add(dayKey);
+      if (dayKey === todayKey) todayDepartures += 1;
+      totalDepartures += 1;
+    } else if (session.missed?.length) {
+      partialDepartures += 1;
     }
     for (const ev of session.events) {
       totalChecks += 1;
@@ -415,7 +493,8 @@ export function computePeaceStats(
   }
 
   return {
-    totalDepartures: sessions.length,
+    totalDepartures,
+    partialDepartures,
     totalChecks,
     photoProofsCount,
     currentStreakDays,

@@ -19,11 +19,11 @@ export function SmartAlertsCard() {
 
   const [showTestTools, setShowTestTools] = useState(false);
   const lang = state.preferences.language;
-  const forecast = state.weather.snapshot;
+  const forecast = state.weather.enabled ? state.weather.snapshot : null;
   const enabled = state.smartAlerts?.enabled ?? true;
   const sunsetHHMM = formatSunsetHHMM(forecast?.sunsetIso);
 
-  const simOptions: Array<{ kind: SmartAlertKind; label: string }> = [
+  const simOptions: { kind: SmartAlertKind; label: string }[] = [
     { kind: 'battery-low', label: t.smartAlerts.simBattery },
     { kind: 'sunset-approaching', label: t.smartAlerts.simSunset },
     { kind: 'sunday-evening', label: t.smartAlerts.simSunday },
@@ -60,7 +60,7 @@ export function SmartAlertsCard() {
           onValueChange={setSmartAlertsEnabled}
           accessibilityLabel={t.smartAlerts.cardTitle}
           trackColor={{ false: palette.borderStrong, true: palette.primary }}
-          thumbColor="#FFFFFF"
+          thumbColor={enabled ? palette.textOnPrimary : '#FFFFFF'}
         />
       </View>
 
@@ -113,7 +113,7 @@ export function SmartAlertsCard() {
             )}
           </View>
 
-          <Pressable
+          {__DEV__ && <Pressable
             onPress={() => setShowTestTools((v) => !v)}
             accessibilityRole="button"
             accessibilityState={{ expanded: showTestTools }}
@@ -127,9 +127,9 @@ export function SmartAlertsCard() {
               size={16}
               color={palette.primary}
             />
-          </Pressable>
+          </Pressable>}
 
-          {showTestTools ? (
+          {__DEV__ && showTestTools ? (
             <View style={styles.simGrid}>
               {simOptions.map((opt) => {
                 const active = simulatedSmartAlert === opt.kind;

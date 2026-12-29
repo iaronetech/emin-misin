@@ -28,12 +28,12 @@ export function LaunchSplashOverlay({ onFinished }: LaunchSplashOverlayProps) {
   const [visible, setVisible] = useState(true);
   const dismissedRef = useRef(false);
 
-  const containerOpacity = useRef(new Animated.Value(1)).current;
-  const logoScale = useRef(new Animated.Value(0.9)).current;
-  const logoOpacity = useRef(new Animated.Value(0.35)).current;
-  const textTranslateY = useRef(new Animated.Value(8)).current;
-  const textOpacity = useRef(new Animated.Value(0.25)).current;
-  const barProgress = useRef(new Animated.Value(0)).current;
+  const [containerOpacity] = useState(() => new Animated.Value(1));
+  const [logoScale] = useState(() => new Animated.Value(0.9));
+  const [logoOpacity] = useState(() => new Animated.Value(0.35));
+  const [textTranslateY] = useState(() => new Animated.Value(8));
+  const [textOpacity] = useState(() => new Animated.Value(0.25));
+  const [barProgress] = useState(() => new Animated.Value(0));
 
   const useNative = Platform.OS !== 'web';
 

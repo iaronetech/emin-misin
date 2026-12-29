@@ -2,11 +2,12 @@ import { Platform } from 'react-native';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import {
+  applyGeofenceEvents,
   buildGeofenceNotificationCopy,
-  evaluateGeofenceExit,
+  decideHomeExit,
 } from '../domain/logic';
 import { sendImmediateLocalNotification } from './notifications';
-import { loadAppState, recordGeofenceEvent } from './storage';
+import { loadAppState, peekGeofenceEvents, recordGeofenceEvent } from './storage';
 
 export const HOME_GEOFENCE_TASK = 'EMIN_MISIN_HOME_GEOFENCE_TASK';
 
@@ -15,39 +16,52 @@ interface GeofenceTaskData {
   region: Location.LocationRegion;
 }
 
-// Register background task once on native platforms
+async function handleTransition({ eventType, region }: GeofenceTaskData, now: Date) {
+  // Read the queue first. If the app acknowledges a transition between reads,
+  // the corresponding state write is already durable.
+  const pending = await peekGeofenceEvents();
+  const { state } = await loadAppState();
+  if (!state.homeLocation.enabled) return;
+  const current = applyGeofenceEvents(state, pending);
+  const { radarGeneration, lastEvent } = current.homeLocation;
+  const regionId = Platform.OS === 'android' ? region.identifier : undefined;
+  if (Platform.OS === 'android') {
+    const active = await TaskManager.getTaskOptionsAsync<{ regions: Location.LocationRegion[] } | null>(
+      HOME_GEOFENCE_TASK
+    );
+    if (!regionId || active?.regions[0]?.identifier !== regionId) return;
+    // Android reports ENTER on registration, including after a radius change.
+    // Only an EXIT from this same registration makes ENTER a real return.
+    const outside = lastEvent?.type === 'exit' && (lastEvent.regionId ?? 'home-zone') === regionId;
+    if (eventType === Location.GeofencingEventType.Enter && !outside) return;
+  }
+
+  const transition = { at: now.toISOString(), radarGeneration, regionId };
+  if (eventType === Location.GeofencingEventType.Enter) {
+    await recordGeofenceEvent({ ...transition, type: 'enter', outcome: 'reset' });
+  } else if (eventType === Location.GeofencingEventType.Exit) {
+    const decision = decideHomeExit(current, now);
+    const copy = buildGeofenceNotificationCopy(
+      decision,
+      state.preferences.language,
+      state.preferences.notificationTone
+    );
+    await recordGeofenceEvent({
+      ...transition, type: 'exit', outcome: decision.kind === 'reassure' ? 'reassured' : 'reminded',
+    });
+    await sendImmediateLocalNotification(copy.title, copy.body, state.preferences.notificationSound, false);
+  }
+}
+
 if (Platform.OS !== 'web' && !TaskManager.isTaskDefined(HOME_GEOFENCE_TASK)) {
-  TaskManager.defineTask(HOME_GEOFENCE_TASK, async ({ data, error }) => {
+  // Serialize callbacks so a quick return sees even a still-pending departure.
+  let transitions = Promise.resolve();
+  TaskManager.defineTask<GeofenceTaskData>(HOME_GEOFENCE_TASK, async ({ data, error }) => {
     if (error || !data) return;
-    const { eventType } = data as GeofenceTaskData;
-
-    const { state } = await loadAppState();
-    if (!state.homeLocation.enabled) return;
-
     const now = new Date();
-    const nowIso = now.toISOString();
-
-    if (eventType === Location.GeofencingEventType.Exit) {
-      const decision = evaluateGeofenceExit(state.sessions, now);
-      const copy = buildGeofenceNotificationCopy(
-        decision,
-        state.preferences.language,
-        state.preferences.notificationTone
-      );
-      await sendImmediateLocalNotification(
-        copy.title,
-        copy.body,
-        state.preferences.notificationSound
-      );
-
-      await recordGeofenceEvent({
-        type: 'exit',
-        at: nowIso,
-        outcome: decision.kind === 'reassure' ? 'reassured' : 'reminded',
-      });
-    } else if (eventType === Location.GeofencingEventType.Enter) {
-      await recordGeofenceEvent({ type: 'enter', at: nowIso, outcome: 'reset' });
-    }
+    const task = transitions.then(() => handleTransition(data, now));
+    transitions = task.catch(() => undefined);
+    await task;
   });
 }
 
@@ -97,24 +111,32 @@ export async function captureCurrentHomeCoordinates(): Promise<{
 export async function startHomeGeofencing(
   latitude: number,
   longitude: number,
-  radiusMeters: number
+  radiusMeters: number,
+  permissions: 'check' | 'request' = 'check'
 ): Promise<{ started: boolean; backgroundGranted: boolean }> {
   if (Platform.OS === 'web') {
-    return { started: true, backgroundGranted: false };
+    return { started: false, backgroundGranted: false };
   }
 
   try {
-    const fg = await Location.requestForegroundPermissionsAsync();
+    // Radius changes and recovery after a failed restore must never prompt.
+    const fg = permissions === 'request'
+      ? await Location.requestForegroundPermissionsAsync()
+      : await Location.getForegroundPermissionsAsync();
     if (!fg.granted) return { started: false, backgroundGranted: false };
 
-    const bg = await Location.requestBackgroundPermissionsAsync();
+    const bg = permissions === 'request'
+      ? await Location.requestBackgroundPermissionsAsync()
+      : await Location.getBackgroundPermissionsAsync();
     if (!bg.granted) {
       return { started: false, backgroundGranted: false };
     }
 
     await Location.startGeofencingAsync(HOME_GEOFENCE_TASK, [
       {
-        identifier: 'home-zone',
+        identifier: Platform.OS === 'android'
+          ? `home-zone-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+          : 'home-zone',
         latitude,
         longitude,
         radius: radiusMeters,
@@ -129,21 +151,26 @@ export async function startHomeGeofencing(
   }
 }
 
-export async function stopHomeGeofencing(): Promise<void> {
-  if (Platform.OS === 'web') return;
+export async function stopHomeGeofencing(): Promise<boolean> {
+  if (Platform.OS === 'web') return true;
   try {
-    const started = await Location.hasStartedGeofencingAsync(HOME_GEOFENCE_TASK);
-    if (started) {
+    // Android 10+ rejects even hasStartedGeofencingAsync without background
+    // location. Restoring a backup must also work on an installation without it.
+    if (!await TaskManager.isTaskRegisteredAsync(HOME_GEOFENCE_TASK)) return true;
+    if (Platform.OS === 'android' && !(await Location.getBackgroundPermissionsAsync()).granted) {
+      await TaskManager.unregisterTaskAsync(HOME_GEOFENCE_TASK);
+    } else {
       await Location.stopGeofencingAsync(HOME_GEOFENCE_TASK);
     }
+    return true;
   } catch {
-    // Safe no-op
+    return false;
   }
 }
 
 /** Whether the OS is really monitoring the home zone right now. */
 export async function isHomeGeofencingActive(): Promise<boolean> {
-  if (Platform.OS === 'web') return true;
+  if (Platform.OS === 'web') return false;
   try {
     const bg = await Location.getBackgroundPermissionsAsync();
     return bg.granted && (await Location.hasStartedGeofencingAsync(HOME_GEOFENCE_TASK));

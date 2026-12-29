@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -21,6 +22,7 @@ import {
   normalizeTimeHHMM,
 } from '../domain/itemReminderLogic';
 import { formatTimeHHMM } from '../domain/logic';
+import { alertCopy } from '../i18n/alertCopy';
 import { getExtraLocaleCopy } from '../i18n/extraLocaleCopy';
 import { useApp } from '../store/AppContext';
 import { cardShadow, FONTS, RADII } from '../theme/tokens';
@@ -33,41 +35,33 @@ interface ItemReminderModalProps {
   onClose: () => void;
 }
 
-export function ItemReminderModal({
+export function ItemReminderModal(props: ItemReminderModalProps) {
+  return props.visible ? <ReminderForm key={props.itemId} {...props} /> : null;
+}
+
+function ReminderForm({
   visible,
   itemId,
   itemTitle,
   onClose,
 }: ItemReminderModalProps) {
-  const { palette, state, saveItemReminder, triggerItemReminderPreview } = useApp();
+  const { palette, t, state, saveItemReminder, triggerItemReminderPreview } = useApp();
   const lang = state.preferences.language;
   const copy = getExtraLocaleCopy(lang).reminderModal;
   const targetId = itemId ?? MEDICATION_ITEM_ID;
 
   const existing = state.itemReminders?.[targetId];
 
-  const [enabled, setEnabled] = useState(true);
-  const [mode, setMode] = useState<ItemReminderMode>('interval');
-  const [intervalHours, setIntervalHours] = useState(8);
-  const [dailyTimes, setDailyTimes] = useState<string[]>(['09:00', '21:00']);
+  const base = existing ?? createDefaultItemReminder(targetId);
+  const [enabled, setEnabled] = useState(existing?.enabled ?? true);
+  const [mode, setMode] = useState<ItemReminderMode>(base.mode);
+  const [intervalHours, setIntervalHours] = useState(base.intervalHours || 8);
+  const [dailyTimes, setDailyTimes] = useState<string[]>(() =>
+    base.dailyTimes.length ? [...base.dailyTimes].sort() : ['09:00', '21:00']
+  );
   const [customTimeInput, setCustomTimeInput] = useState('');
   const [customTimeError, setCustomTimeError] = useState(false);
-  const [note, setNote] = useState('');
-
-  useEffect(() => {
-    if (!visible) return;
-    const base = existing ?? createDefaultItemReminder(targetId);
-    // When opening for the first time, default switch to ON so saving activates in 1 tap
-    setEnabled(existing ? base.enabled : true);
-    setMode(base.mode);
-    setIntervalHours(base.intervalHours || 8);
-    setDailyTimes(
-      base.dailyTimes.length > 0 ? [...base.dailyTimes].sort() : ['09:00', '21:00']
-    );
-    setNote(base.note ?? '');
-    setCustomTimeInput('');
-    setCustomTimeError(false);
-  }, [visible, targetId, existing]);
+  const [note, setNote] = useState(base.note ?? '');
 
   const draftConfig = useMemo<ItemReminderConfig>(
     () => ({
@@ -75,10 +69,12 @@ export function ItemReminderModal({
       enabled,
       mode,
       intervalHours,
+      intervalStartedAt: existing?.enabled && existing.mode === mode && existing.intervalHours === intervalHours
+        ? existing.intervalStartedAt : undefined,
       dailyTimes: [...dailyTimes].sort(),
       note: note.trim(),
     }),
-    [targetId, enabled, mode, intervalHours, dailyTimes, note]
+    [targetId, enabled, mode, intervalHours, dailyTimes, note, existing]
   );
 
   const nextPreviewDate = useMemo(
@@ -110,8 +106,8 @@ export function ItemReminderModal({
   };
 
   const handleSave = async () => {
-    await saveItemReminder(draftConfig);
-    onClose();
+    if (await saveItemReminder(draftConfig)) onClose();
+    else Alert.alert(t.staySafe.notifDeniedTitle, t.staySafe.notifDeniedBody);
   };
 
   const handleTest = async () => {
@@ -159,6 +155,11 @@ export function ItemReminderModal({
             </Pressable>
           </View>
 
+          {Platform.OS === 'web' ? (
+            <Text style={[styles.toggleSub, { color: palette.text, paddingVertical: 18 }]}>
+              {alertCopy[lang].web}
+            </Text>
+          ) : <>
           <ScrollView
             style={styles.bodyScroll}
             contentContainerStyle={styles.bodyContent}
@@ -191,7 +192,7 @@ export function ItemReminderModal({
                 value={enabled}
                 onValueChange={setEnabled}
                 trackColor={{ false: palette.borderStrong, true: palette.primary }}
-                thumbColor="#FFFFFF"
+                thumbColor={enabled ? palette.textOnPrimary : '#FFFFFF'}
               />
             </View>
 
@@ -435,6 +436,7 @@ export function ItemReminderModal({
               </Text>
             </Pressable>
           </View>
+          </>}
         </View>
       </KeyboardAvoidingView>
     </Modal>

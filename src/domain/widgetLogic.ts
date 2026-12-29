@@ -9,7 +9,7 @@ import type {
   WidgetSnapshotPayload,
 } from '../types/models';
 import { getLocalePack } from '../i18n/localeRegistry.ts';
-import { formatTimeHHMM, getLocalizedScenarioName } from './logic.ts';
+import { formatTimeHHMM, getChecklistItems, getLocalizedScenarioName } from './logic.ts';
 import { getWeatherCompactHint } from './weatherLogic.ts';
 
 export interface BuildWidgetSnapshotParams {
@@ -48,8 +48,7 @@ export function buildWidgetSnapshot({
     ? getWeatherCompactHint(weatherForecast, language, temperatureUnit)
     : null;
 
-  const baseEnabledItems = activeScenario.items.filter((i) => i.enabled);
-  const allActiveItems = [...baseEnabledItems, ...weatherItems];
+  const allActiveItems = getChecklistItems(activeScenario, language, weatherItems);
 
   if (completedSession) {
     const completedTime = formatTimeHHMM(completedSession.completedAt);
@@ -59,6 +58,18 @@ export function buildWidgetSnapshot({
       missedCount === undefined
         ? Math.max(done, allActiveItems.length)
         : done + missedCount;
+
+    // Legacy records do not tell us whether there were missed checks.
+    if (missedCount === undefined) {
+      const summary = `${completedTime} • ${pack.ui.history.checksCount(done)}`;
+      return {
+        status: 'in_progress',
+        appName, scenarioName, checkedCount: done, totalCount: total,
+        completedTime, headline: pack.ui.tabs.history, subline: summary,
+        lockScreenCompact: summary, lockScreenDetail: summary, weatherHint,
+        updatedAt: now.toISOString(), language, darkTheme,
+      };
+    }
 
     if (missedCount) {
       const left =

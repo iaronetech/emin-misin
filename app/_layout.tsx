@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
+  Pressable,
+  Text,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -21,7 +23,8 @@ import {
 import { useFonts } from 'expo-font';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { dataCopy } from '../src/i18n/dataCopy';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { AppErrorBoundary } from '../src/components/AppErrorBoundary';
 import { InAppNotificationBanner } from '../src/components/InAppNotificationBanner';
 import { LaunchSplashOverlay } from '../src/components/LaunchSplashOverlay';
@@ -31,7 +34,9 @@ import { AppProvider, useApp } from '../src/store/AppContext';
 import '../src/services/geofencing';
 
 function RootNavigator() {
-  const { hydrated, state, palette } = useApp();
+  const { hydrated, state, palette, saveError, retrySave, t } = useApp();
+  const copy = dataCopy[state.preferences.language];
+  const conflict = saveError === 'conflict' && Platform.OS === 'web';
   const segments = useSegments();
   const router = useRouter();
   const { width, height } = useWindowDimensions();
@@ -75,7 +80,18 @@ function RootNavigator() {
           { backgroundColor: isDesktopWeb ? palette.outerBackdrop : palette.background },
         ]}
       >
-        <ActivityIndicator size="large" color={palette.primary} />
+        {!hydrated && saveError ? (
+          <>
+            <Text accessibilityRole="alert" style={[styles.readError, { color: palette.text }]}>
+              {t.home.storageErrorTitle}
+            </Text>
+            <Pressable accessibilityRole="button" style={styles.retry} onPress={retrySave}>
+              <Text style={{ color: palette.primary, fontWeight: '700' }}>{copy.retry}</Text>
+            </Pressable>
+          </>
+        ) : (
+          <ActivityIndicator size="large" color={palette.primary} />
+        )}
       </View>
     );
   }
@@ -83,6 +99,22 @@ function RootNavigator() {
   const appContent = (
     <View style={[styles.appInner, { backgroundColor: palette.background }]}>
       <StatusBar style={palette.mode === 'dark' ? 'light' : 'dark'} />
+      {saveError && (
+        <SafeAreaView edges={['top']} style={{ backgroundColor: palette.warningSoft }}>
+          <View style={styles.saveWarning}>
+            <Text accessibilityRole="alert" accessibilityLiveRegion="assertive"
+              style={{ color: palette.text, flex: 1 }}>
+              {conflict ? copy.conflict : copy.unsaved}
+            </Text>
+            <Pressable accessibilityRole="button" style={styles.retry}
+              onPress={conflict ? () => window.location.reload() : retrySave}>
+              <Text style={{ color: palette.text, fontWeight: '700' }}>
+                {conflict ? copy.reload : copy.retry}
+              </Text>
+            </Pressable>
+          </View>
+        </SafeAreaView>
+      )}
       <Stack
         screenOptions={{
           headerShown: false,
@@ -92,6 +124,7 @@ function RootNavigator() {
       >
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="onboarding" />
+        <Stack.Screen name="rewards" />
       </Stack>
       <InAppNotificationBanner />
       <LaunchSplashOverlay />
@@ -139,6 +172,15 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
+  readError: { textAlign: 'center', padding: 16, fontSize: 17 },
+  saveWarning: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  retry: { minHeight: 44, justifyContent: 'center', maxWidth: '38%' },
   appInner: {
     flex: 1,
     overflow: 'hidden',

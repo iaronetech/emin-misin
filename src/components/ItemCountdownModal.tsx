@@ -16,6 +16,7 @@ import {
   formatCountdownRemaining,
   getRemainingCountdownMs,
 } from '../domain/smartFeaturesLogic';
+import { alertCopy } from '../i18n/alertCopy';
 import { getExtraLocaleCopy } from '../i18n/extraLocaleCopy';
 import { useApp } from '../store/AppContext';
 import { cardShadow, FONTS, RADII } from '../theme/tokens';
@@ -27,7 +28,11 @@ interface ItemCountdownModalProps {
   onClose: () => void;
 }
 
-export function ItemCountdownModal({
+export function ItemCountdownModal(props: ItemCountdownModalProps) {
+  return props.visible ? <CountdownForm key={props.itemId} {...props} /> : null;
+}
+
+function CountdownForm({
   visible,
   itemId,
   itemTitle,
@@ -38,18 +43,10 @@ export function ItemCountdownModal({
   const copy = getExtraLocaleCopy(lang).countdownModal;
 
   const existing = itemId ? state.itemCountdowns?.[itemId] : undefined;
-  const [minutes, setMinutes] = useState(30);
+  const [minutes, setMinutes] = useState(existing?.durationMinutes ?? 30);
   const [customMin, setCustomMin] = useState('');
-  const [label, setLabel] = useState('');
+  const [label, setLabel] = useState(existing?.label ?? '');
   const [nowMs, setNowMs] = useState(() => Date.now());
-
-  useEffect(() => {
-    if (!visible) return;
-    setMinutes(existing?.durationMinutes ?? 30);
-    setLabel(existing?.label ?? '');
-    setCustomMin('');
-    setNowMs(Date.now());
-  }, [visible, existing?.durationMinutes, existing?.label]);
 
   useEffect(() => {
     if (!visible || !existing) return;
@@ -122,6 +119,11 @@ export function ItemCountdownModal({
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >
+            {Platform.OS === 'web' && (
+              <Text style={[styles.activeSub, { color: palette.textSecondary }]}>
+                {alertCopy[lang].foreground}
+              </Text>
+            )}
             {isRunning && existing ? (
               <View
                 style={[

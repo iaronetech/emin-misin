@@ -1,3 +1,4 @@
+import { REWARD_PACKS } from '../src/domain/rewardPacks.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
@@ -499,8 +500,8 @@ test('troll notification engine matches weather, schedules inactive nudges, and 
   assert.match(enTrollGeofence.title, /mom/i);
 });
 
-test('notification sound catalog maps door, stove, cold wind, car, pills, plugs, timer, keys, pets, rain, and 11 new signature sounds accurately', () => {
-  assert.equal(NOTIFICATION_SOUND_PRESETS.length, 24);
+test('notification sound catalog maps bundled files and contextual effects', () => {
+  assert.equal(NOTIFICATION_SOUND_PRESETS.length, 24 + REWARD_PACKS.length);
   assert.equal(getSoundPreset('door-lock').fileName, 'door_lock.wav');
   assert.equal(getSoundPreset('stove-fire').fileName, 'stove_fire.wav');
   assert.equal(getSoundPreset('cold-wind').fileName, 'cold_wind.wav');
@@ -1334,8 +1335,13 @@ test('all 9 global LTR locales provide complete cultural transcreation, rotating
       );
     }
 
-    // All 24 sounds localized
-    assert.equal(Object.keys(pack.sounds).length, 24, `Expected 24 sounds in ${lang}`);
+    for (const { id } of NOTIFICATION_SOUND_PRESETS) {
+      const sound = pack.sounds[id];
+      assert.ok(
+        sound?.label.trim() && sound.shortLabel.trim() && sound.desc.trim(),
+        `Incomplete sound ${id} in ${lang}`
+      );
+    }
 
     // All 5 troll contexts populated
     for (const ctx of trollContexts) {

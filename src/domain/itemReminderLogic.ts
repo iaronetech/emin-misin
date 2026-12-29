@@ -4,6 +4,7 @@ import type {
   NotificationTone,
 } from '../types/models';
 import { getLocalePack } from '../i18n/localeRegistry.ts';
+import { intervalSlots } from './notificationPlan.ts';
 
 export const MEDICATION_ITEM_ID = 'opt-medications';
 
@@ -97,12 +98,13 @@ export function computeNextReminderDate(
   config: ItemReminderConfig,
   now: Date = new Date()
 ): Date | null {
-  if (config.mode === 'interval') {
+  const slots = config.mode === 'interval' ? intervalSlots(config) : config.dailyTimes;
+  if (config.mode === 'interval' && !slots.length) {
     const hrs = Math.max(1, Math.round(config.intervalHours));
     return new Date(now.getTime() + hrs * 60 * 60 * 1000);
   }
 
-  const parsed = config.dailyTimes
+  const parsed = slots
     .map(parseTimeHHMM)
     .filter((v): v is { hour: number; minute: number } => v !== null)
     .sort((a, b) => a.hour * 60 + a.minute - (b.hour * 60 + b.minute));

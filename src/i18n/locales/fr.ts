@@ -3,7 +3,7 @@ import type { LocalePack } from '../localeCatalogTypes.ts';
 export const FR_LOCALE_PACK: LocalePack = {
   ui: {
     appName: "T'es sûr ?",
-    appTagline: "L'app qui calme tes doutes",
+    appTagline: 'Une dernière vérification',
     tabs: {
       home: 'Accueil',
       history: 'Historique',
@@ -209,7 +209,7 @@ export const FR_LOCALE_PACK: LocalePack = {
       retentionNever: 'Toujours',
       localOnlyBadge: '100 % stocké sur ton téléphone',
       localOnlyDesc:
-        'Ton historique, ton adresse et tes photos preuves ne quittent jamais ton appareil. Sans pub, sans compte.',
+        'Tes données et tes photos sont stockées sur cet appareil. Tu choisis avec qui partager la sauvegarde.',
       nameLabel: 'Ton prénom',
       namePlaceholder: 'Écris ton prénom (facultatif)',
       saveName: 'Enregistrer',
@@ -2223,6 +2223,66 @@ export const FR_LOCALE_PACK: LocalePack = {
       label: 'Carillon doux',
       shortLabel: 'Carillon',
       desc: 'Accord zen, chaud et apaisant',
+    },
+    lagoon: {
+      label: 'Lagon',
+      shortLabel: 'Lagon',
+      desc: 'Le doux clapotis d’une goutte qui tombe dans l’eau',
+    },
+    sunset: {
+      label: 'Crépuscule',
+      shortLabel: 'Crépuscule',
+      desc: 'Un petit coup sur du bois au son chaud et creux',
+    },
+    aurora: {
+      label: 'Aurore',
+      shortLabel: 'Aurore',
+      desc: 'Un tintement cristallin qui s’estompe doucement',
+    },
+    blossom: {
+      label: 'Fleur de cerisier',
+      shortLabel: 'Cerisier',
+      desc: 'Un léger bruissement et un tintement de porcelaine',
+    },
+    forest: {
+      label: 'Forêt de pins',
+      shortLabel: 'Pinède',
+      desc: 'Une brindille craque parmi les aiguilles de pin',
+    },
+    harbor: {
+      label: 'Heure bleue',
+      shortLabel: 'Heure bleue',
+      desc: 'La cloche d’une bouée sur le clapotis des vagues',
+    },
+    dunes: {
+      label: 'Dunes',
+      shortLabel: 'Dunes',
+      desc: 'Le murmure du sable dans le vent',
+    },
+    neon: {
+      label: 'Ville néon',
+      shortLabel: 'Néon',
+      desc: 'Un bref bourdonnement électronique qui descend dans les graves',
+    },
+    lavender: {
+      label: 'Lavande',
+      shortLabel: 'Lavande',
+      desc: 'Le petit bruit du bouchon qu’on retire d’un flacon',
+    },
+    reef: {
+      label: 'Récif corallien',
+      shortLabel: 'Récif',
+      desc: 'De petites bulles qui remontent à la surface',
+    },
+    alpine: {
+      label: 'Sommet enneigé',
+      shortLabel: 'Sommet',
+      desc: 'Le craquement d’un pas dans la neige fraîche',
+    },
+    cappadocia: {
+      label: 'Cappadoce',
+      shortLabel: 'Cappadoce',
+      desc: 'Le souffle grave du brûleur d’une montgolfière',
     },
     silent: {
       label: 'Silencieux',

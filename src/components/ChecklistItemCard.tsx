@@ -1,8 +1,9 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
   Image,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -121,16 +122,16 @@ export function ChecklistItemCard({
   const supportsRem = isReminderSupportedItem(item);
   const supportsCountdown = isCountdownSupportedItem(item);
   const supportsQuickMsg = isQuickMessageItem(item);
-  const reminderBadge = formatReminderBadge(reminder, lang);
+  const reminderBadge = Platform.OS === 'web' ? null : formatReminderBadge(reminder, lang);
   const remainingCountdownMs = getRemainingCountdownMs(
     countdown,
-    countdownNowMs ?? Date.now()
+    countdownNowMs
   );
   const hasRunningCountdown = Boolean(countdown && remainingCountdownMs > 0);
   const emoji = getItemEmoji(item);
   const subtitleText = subtitleOverride ?? getLocalizedItemSubtitle(item, lang);
 
-  const checkPopAnim = useRef(new Animated.Value(1)).current;
+  const [checkPopAnim] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
     if (checked) {
@@ -139,7 +140,7 @@ export function ChecklistItemCard({
         toValue: 1,
         friction: 6,
         tension: 210,
-        useNativeDriver: true,
+        useNativeDriver: Platform.OS !== 'web',
       }).start();
     }
   }, [checked, checkPopAnim]);
@@ -148,6 +149,13 @@ export function ChecklistItemCard({
     <Pressable
       onPress={editOrderMode ? undefined : onToggle}
       accessibilityRole={editOrderMode ? undefined : 'checkbox'}
+      aria-checked={editOrderMode ? undefined : checked}
+      // React Native Web handles Enter for a checkbox but reserves Space for buttons.
+      onKeyDown={Platform.OS === 'web' && !editOrderMode ? (event) => {
+        if (event.nativeEvent.key !== ' ' || event.target !== event.currentTarget) return;
+        event.preventDefault();
+        if (!event.nativeEvent.repeat) onToggle();
+      } : undefined}
       accessibilityState={editOrderMode ? undefined : { checked }}
       accessibilityLabel={`${getLocalizedItemTitle(item, lang)}${
         item.isCritical ? `, ${criticalLabel}` : ''
@@ -168,12 +176,12 @@ export function ChecklistItemCard({
           styles.checkbox,
           {
             backgroundColor: checked ? palette.success : 'transparent',
-            borderColor: checked ? palette.success : palette.borderStrong,
+            borderColor: checked ? palette.success : palette.textMuted,
             transform: [{ scale: checkPopAnim }],
           },
         ]}
       >
-        {checked ? <Ionicons name="checkmark" size={16} color="#FFFFFF" /> : null}
+        {checked ? <Ionicons name="checkmark" size={16} color={palette.textOnPrimary} /> : null}
       </Animated.View>
 
       {/* Main item label & subtle secondary hint */}
@@ -560,6 +568,8 @@ export function ChecklistItemCard({
           ) : hasPhoto && entry?.photoUri ? (
             <Pressable
               onPress={onViewPhoto}
+              accessibilityRole="button"
+              accessibilityLabel={getLocalePack(lang).ui.home.viewPhoto + ' · ' + getLocalizedItemTitle(item, lang)}
               style={[
                 styles.photoThumbBtn,
                 { borderColor: palette.borderStrong },
@@ -571,7 +581,8 @@ export function ChecklistItemCard({
             <Pressable
               onPress={onOpenPhotoPicker}
               hitSlop={8}
-              accessibilityLabel={addPhotoLabel}
+              accessibilityRole="button"
+              accessibilityLabel={addPhotoLabel + ' · ' + getLocalizedItemTitle(item, lang)}
               style={styles.cameraBtn}
             >
               <Ionicons

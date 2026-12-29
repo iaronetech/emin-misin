@@ -1,6 +1,25 @@
-# Real-Life Recorded Sound Effects Sources
+# Notification sound sources
 
-All notification sound effects in `assets/sounds/` and `public/sounds/` are real-life studio/field recordings converted to 16-bit 44.1kHz mono PCM `.wav` (loudness normalized, leading silence trimmed):
+The native and web bundles use 16-bit, 44.1 kHz mono PCM WAV files in `assets/sounds/` and `public/sounds/`.
+
+## Original sound effects
+
+Run `node scripts/generate-notification-effects.mjs` to regenerate both copies of these twelve effects. They use seeded noise, filters and damped resonances without recorded samples. Each is calibrated to about −22 LUFS, measured with 500 ms of silence appended.
+
+- `lagoon.wav` — A water drop and a collapsing air bubble
+- `sunset.wav` — A gentle tap on a hollow wooden block
+- `aurora.wav` — A single glassy impact with a shimmering tail
+- `blossom.wav` — A soft rustle and a delicate tap on porcelain
+- `forest.wav` — A twig snaps among rustling pine needles
+- `harbor.wav` — A buoy bell ringing over gentle waves
+- `dunes.wav` — A whisper of sand in the wind
+- `neon.wav` — A quick electronic zip that dips in pitch
+- `lavender.wav` — The gentle pop of a cork leaving a tiny glass bottle
+- `reef.wav` — Tiny bubbles rising underwater
+- `alpine.wav` — The crisp crunch of a step in fresh snow
+- `cappadocia.wav` — The low rush of a hot-air balloon burner
+
+## Existing recordings and synthesized effects
 
 - `door_lock.wav` — Deadbolt Lock (Google Actions Sound Library)
 - `cat_meow.wav` — Sweet Kitty Meow (Mixkit Free Sound Effects License)

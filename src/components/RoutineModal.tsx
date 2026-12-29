@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -27,7 +27,11 @@ interface RoutineModalProps {
   }) => void;
 }
 
-export function RoutineModal({ visible, onClose, onSave }: RoutineModalProps) {
+export function RoutineModal(props: RoutineModalProps) {
+  return props.visible ? <RoutineModalForm {...props} /> : null;
+}
+
+function RoutineModalForm({ visible, onClose, onSave }: RoutineModalProps) {
   const { palette, t, state, activeScenario } = useApp();
   const lang = state.preferences.language;
 
@@ -36,16 +40,6 @@ export function RoutineModal({ visible, onClose, onSave }: RoutineModalProps) {
   const [minute, setMinute] = useState(15);
   const [weekdays, setWeekdays] = useState<number[]>([1, 2, 3, 4, 5]);
   const [scenarioId, setScenarioId] = useState(activeScenario.id);
-
-  useEffect(() => {
-    if (visible) {
-      setLabel('');
-      setHour(8);
-      setMinute(15);
-      setWeekdays([1, 2, 3, 4, 5]);
-      setScenarioId(activeScenario.id);
-    }
-  }, [visible, activeScenario.id]);
 
   const toggleDay = (day: number) => {
     setWeekdays((prev) =>

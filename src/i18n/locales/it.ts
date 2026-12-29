@@ -3,7 +3,7 @@ import type { LocalePack } from '../localeCatalogTypes.ts';
 export const IT_LOCALE_PACK: LocalePack = {
   ui: {
     appName: 'Sei sicuro?',
-    appTagline: 'La tua app anti-ansia di ogni giorno',
+    appTagline: 'Un controllo prima di uscire',
     tabs: {
       home: 'Home',
       history: 'Cronologia',
@@ -219,7 +219,7 @@ export const IT_LOCALE_PACK: LocalePack = {
       retentionNever: 'Per sempre',
       localOnlyBadge: '100% sul tuo dispositivo',
       localOnlyDesc:
-        'Cronologia, posizione di casa e foto prova non lasciano mai il tuo telefono. Zero pubblicità, zero account.',
+        'I dati e le foto sono salvati su questo dispositivo. Decidi tu con chi condividere il backup.',
       nameLabel: 'Il tuo nome',
       namePlaceholder: 'Scrivi il tuo nome (facoltativo)',
       saveName: 'Salva',
@@ -2248,6 +2248,66 @@ export const IT_LOCALE_PACK: LocalePack = {
       label: 'Accordo morbido',
       shortLabel: 'Armonia',
       desc: 'Suono caldo e rilassante',
+    },
+    lagoon: {
+      label: 'Laguna',
+      shortLabel: 'Laguna',
+      desc: 'Il lieve tonfo di una goccia che cade nell’acqua',
+    },
+    sunset: {
+      label: 'Tramonto',
+      shortLabel: 'Tramonto',
+      desc: 'Il suono caldo e sordo di un colpetto sul legno',
+    },
+    aurora: {
+      label: 'Aurora',
+      shortLabel: 'Aurora',
+      desc: 'Un tintinnio cristallino che sfuma dolcemente',
+    },
+    blossom: {
+      label: 'Fiore di ciliegio',
+      shortLabel: 'Ciliegio',
+      desc: 'Un lieve fruscio e un delicato tintinnio di porcellana',
+    },
+    forest: {
+      label: 'Pineta',
+      shortLabel: 'Pineta',
+      desc: 'Un rametto si spezza tra gli aghi di pino che frusciano',
+    },
+    harbor: {
+      label: 'Ora blu',
+      shortLabel: 'Ora blu',
+      desc: 'La campana di una boa sullo sciabordio delle onde',
+    },
+    dunes: {
+      label: 'Dune',
+      shortLabel: 'Dune',
+      desc: 'Il sussurro della sabbia al vento',
+    },
+    neon: {
+      label: 'Città al neon',
+      shortLabel: 'Neon',
+      desc: 'Un breve ronzio elettronico che scende di tono',
+    },
+    lavender: {
+      label: 'Lavanda',
+      shortLabel: 'Lavanda',
+      desc: 'Il lieve schiocco del tappo di una boccetta di vetro',
+    },
+    reef: {
+      label: 'Barriera corallina',
+      shortLabel: 'Corallo',
+      desc: 'Piccole bolle che risalgono in acqua',
+    },
+    alpine: {
+      label: 'Vetta innevata',
+      shortLabel: 'Vetta',
+      desc: 'Lo scricchiolio di un passo sulla neve fresca',
+    },
+    cappadocia: {
+      label: 'Cappadocia',
+      shortLabel: 'Cappadocia',
+      desc: 'Il soffio profondo del bruciatore di una mongolfiera',
     },
     silent: {
       label: 'Silenzioso',

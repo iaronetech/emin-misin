@@ -121,7 +121,7 @@ export function BlueprintRadarVisual({
           { backgroundColor: enabled ? palette.primary : palette.textMuted },
         ]}
       >
-        <Ionicons name="location" size={18} color="#FFFFFF" />
+        <Ionicons name="location" size={18} color={palette.textOnPrimary} />
       </View>
 
       {/* Top-left coordinate pill */}
@@ -131,12 +131,12 @@ export function BlueprintRadarVisual({
           { backgroundColor: isDark ? '#1E293B' : '#0F172A' },
         ]}
       >
-        <Text style={styles.pillMonoText}>{coordTag}</Text>
+        <Text style={[styles.pillMonoText, { color: '#FFFFFF' }]}>{coordTag}</Text>
       </View>
 
       {/* Bottom-right status pill */}
       <View style={[styles.statusPill, { backgroundColor: statusBg }]}>
-        <Text style={styles.pillMonoText}>{statusTag}</Text>
+        <Text style={[styles.pillMonoText, { color: palette.textOnPrimary }]}>{statusTag}</Text>
       </View>
     </View>
   );
@@ -176,7 +176,6 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   pillMonoText: {
-    color: '#FFFFFF',
     fontFamily: FONTS.monoBold,
     fontSize: 9.5,
     letterSpacing: 0.5,

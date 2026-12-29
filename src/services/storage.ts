@@ -1,19 +1,24 @@
+import { withDevicePacks } from '../domain/rewardPacks';
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Localization from 'expo-localization';
+import { createStateWriter } from '../domain/stateWriter';
+import { pruneRollbackPhotos } from '../domain/backupLogic';
 import { createInitialState, DEFAULT_SCENARIOS } from '../domain/defaults';
 import { MEDICATION_ITEM_ID } from '../domain/itemReminderLogic';
 import { PROMOTED_CRITICAL_V5_IDS } from '../domain/optionalCatalog';
 import { PARKING_ITEM_ID } from '../domain/parkingLocationLogic';
 import type { PendingGeofenceEvent } from '../domain/logic';
-import type { AppPersistedState, Language, TemperatureUnit } from '../types/models';
+import type { AppPersistedState, HomeLocationConfig, Language, TemperatureUnit } from '../types/models';
 import {
   detectDefaultTemperatureUnit,
   detectSupportedLanguage,
   isSupportedLanguage,
 } from '../i18n/languages';
-import { createProofUriResolver } from './photoStorage';
+import * as photos from './photoStorage';
 
 export const STORAGE_KEY = '@emin_misin/app_state_v1';
+const ROLLBACK_KEY = '@emin_misin/before_restore';
 const CORRUPT_BACKUP_KEY = '@emin_misin/app_state_corrupt';
 const GEOFENCE_EVENTS_KEY = '@emin_misin/geofence_events_v1';
 
@@ -36,11 +41,17 @@ export function detectDeviceTemperatureUnit(): TemperatureUnit {
 }
 
 export interface LoadResult {
+  revision?: string | null;
   state: AppPersistedState;
   /** recovered: damaged record was backed up; unreadable: must not be overwritten. */
   status: 'ok' | 'new' | 'recovered' | 'unreadable';
   /** Unreferenced photos may be removed only when the whole history is known. */
   canSweepPhotos: boolean;
+}
+
+/** Recovery placeholders cannot safely replace a phone's existing alarm plan. */
+export function hasDeviceState(result: LoadResult): boolean {
+  return result.status === 'ok' || result.status === 'new';
 }
 
 export async function loadAppState(): Promise<LoadResult> {
@@ -54,8 +65,9 @@ export async function loadAppState(): Promise<LoadResult> {
   } catch {
     return { state: fallback, status: 'unreadable', canSweepPhotos: false };
   }
-  if (!raw) return { state: fallback, status: 'new', canSweepPhotos: false };
+  if (raw === null) return { state: fallback, status: 'new', canSweepPhotos: false };
 
+  let merged: AppPersistedState;
   try {
     const parsed = JSON.parse(raw) as Partial<AppPersistedState>;
     const prevVersion = parsed.version ?? 1;
@@ -165,7 +177,7 @@ export async function loadAppState(): Promise<LoadResult> {
       }
     }
 
-    const merged: AppPersistedState = {
+    merged = {
       version: 7,
       preferences: {
         ...fallback.preferences,
@@ -189,7 +201,9 @@ export async function loadAppState(): Promise<LoadResult> {
         entries: parsed.active?.entries ?? {},
       },
       sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
-      routines: Array.isArray(parsed.routines) ? parsed.routines : fallback.routines,
+      // Older versions retained routines after their scenario was deleted.
+      routines: (Array.isArray(parsed.routines) ? parsed.routines : fallback.routines)
+        .filter((routine) => scenarios.some((s) => s.id === routine.scenarioId)),
       homeLocation: {
         ...fallback.homeLocation,
         ...(parsed.homeLocation ?? {}),
@@ -241,27 +255,18 @@ export async function loadAppState(): Promise<LoadResult> {
           : {},
     };
 
+    merged.preferences = withDevicePacks(
+      merged.preferences, parsed.preferences?.unlockedPacks, parsed.preferences?.rewardProgress
+    );
+
     // Ensure active scenario still exists
     if (!merged.scenarios.some((s) => s.id === merged.active.scenarioId)) {
       merged.active.scenarioId = merged.scenarios[0].id;
     }
 
-    const resolveUri = await createProofUriResolver();
-    merged.sessions = merged.sessions.map((s) => ({
-      ...s,
-      events: s.events.map((e) =>
-        e.photoUri ? { ...e, photoUri: resolveUri(e.photoUri) } : e
-      ),
-    }));
-    merged.active.entries = Object.fromEntries(
-      Object.entries(merged.active.entries).map(([id, e]) => [
-        id,
-        e.photoUri ? { ...e, photoUri: resolveUri(e.photoUri) } : e,
-      ])
-    );
-
-    const backup = await AsyncStorage.getItem(CORRUPT_BACKUP_KEY);
-    return { state: merged, status: 'ok', canSweepPhotos: backup === null };
+    if (merged.sessions.some((session) => !Array.isArray(session.events))) {
+      throw new Error('Invalid saved session');
+    }
   } catch {
     try {
       // Keep the first damaged copy; never replace it with a later one.
@@ -271,25 +276,126 @@ export async function loadAppState(): Promise<LoadResult> {
           ? CORRUPT_BACKUP_KEY
           : `${CORRUPT_BACKUP_KEY}_${Date.now()}`;
       await AsyncStorage.setItem(key, raw);
-      return { state: fallback, status: 'recovered', canSweepPhotos: false };
+      return { state: fallback, revision: raw, status: 'recovered', canSweepPhotos: false };
     } catch {
       return { state: fallback, status: 'unreadable', canSweepPhotos: false };
     }
   }
+
+  // Photo access and recovery metadata are independent of primary record
+  // validity. If either is unavailable, retain the record and defer cleanup.
+  let canSweepPhotos = false;
+  try {
+    await resolvePhotos(merged);
+    canSweepPhotos = (await AsyncStorage.getItem(CORRUPT_BACKUP_KEY)) === null;
+  } catch {
+    // All original proof references remain usable on a subsequent load.
+  }
+  return { state: merged, revision: raw, status: 'ok', canSweepPhotos };
 }
 
-let saveQueue: Promise<void> = Promise.resolve();
+export async function resolvePhotos(merged: AppPersistedState): Promise<void> {
+  const resolveUri = await photos.createProofUriResolver();
+  merged.sessions = merged.sessions.map((s) => ({
+    ...s,
+    events: s.events.map((e) =>
+      e.photoUri ? { ...e, photoUri: resolveUri(e.photoUri) } : e
+    ),
+  }));
+  merged.active.entries = Object.fromEntries(
+    Object.entries(merged.active.entries).map(([id, e]) => [
+      id,
+      e.photoUri ? { ...e, photoUri: resolveUri(e.photoUri) } : e,
+    ])
+  );
+}
 
-/** Writes run in call order so that an older state can never land last. */
-export function saveAppState(state: AppPersistedState): Promise<void> {
-  saveQueue = saveQueue.then(async () => {
-    try {
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Storage quota or unavailable in restricted browser context; fail gracefully
+// Object URLs are page-specific. Persist only the stable IndexedDB reference so
+// reloading the same photo in another tab does not create a spurious revision.
+export function encodeLocalState(state: AppPersistedState): string {
+  return JSON.stringify(state, (key, value) => {
+    if (key === 'photoUri' && typeof value === 'string' && value.includes('#proof=')) {
+      return value.slice(value.indexOf('#proof='));
     }
+    return value;
   });
-  return saveQueue;
+}
+
+// Serialize cleanup and writes even on devices without the Web Locks API.
+let accessQueue = Promise.resolve();
+function withStateLock<T>(fn: () => Promise<T>): Promise<T> {
+  if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.locks) {
+    return navigator.locks.request(STORAGE_KEY, fn);
+  }
+  const attempt = accessQueue.then(fn);
+  accessQueue = attempt.then(() => undefined, () => undefined);
+  return attempt;
+}
+
+export function openStateWriter(revision: string | null) {
+  return createStateWriter({
+    read: () => AsyncStorage.getItem(STORAGE_KEY),
+    write: (value) => AsyncStorage.setItem(STORAGE_KEY, value),
+    exclusive: withStateLock,
+  }, revision);
+}
+
+export const getRestorePoint = () => AsyncStorage.getItem(ROLLBACK_KEY);
+// Used while holding the writer lock. Keep the previous recovery option in
+// case the subsequent primary write fails (for example, when the quota is full).
+export async function stageRestorePoint(state: AppPersistedState | null) {
+  const previous = await getRestorePoint();
+  if (state) await AsyncStorage.setItem(ROLLBACK_KEY, encodeLocalState(state));
+  else await AsyncStorage.removeItem(ROLLBACK_KEY);
+  return () => previous == null
+    ? AsyncStorage.removeItem(ROLLBACK_KEY)
+    : AsyncStorage.setItem(ROLLBACK_KEY, previous);
+}
+
+function proofUris(state: AppPersistedState) {
+  return [
+    ...state.sessions.flatMap((session) => session.events),
+    ...Object.values(state.active.entries),
+  ].flatMap((entry) => entry.photoUri ? [entry.photoUri] : []);
+}
+
+// iOS containers and web object URLs can change between loads.
+function proofName(uri: string) {
+  return uri.split('#proof=')[1] ?? uri.slice(uri.lastIndexOf('/') + 1);
+}
+
+// Only delete files after both durable records have dropped their references.
+// The lock also protects a newer restore point created in a different tab.
+export async function cleanupSavedPhotos(
+  state: AppPersistedState,
+  pending: string[],
+  sweep: boolean
+): Promise<void> {
+  try {
+    await withStateLock(async () => {
+      if (await AsyncStorage.getItem(STORAGE_KEY) !== encodeLocalState(state)) return;
+      const keep = proofUris(state);
+      const candidates = [...pending];
+      const previous = await getRestorePoint();
+      if (previous !== null) {
+        const saved = JSON.parse(previous) as AppPersistedState;
+        const rollback = pruneRollbackPhotos(saved, state.preferences.photoRetentionDays);
+        keep.push(...proofUris(rollback.state));
+        if (rollback.expiredUris.length) {
+          await AsyncStorage.setItem(ROLLBACK_KEY, encodeLocalState(rollback.state));
+          candidates.push(...rollback.expiredUris);
+        }
+      }
+      const referenced = new Set(keep.map(proofName));
+      const removed = [...new Set(candidates)].filter((uri) => !referenced.has(proofName(uri)));
+      if (removed.length) await photos.deleteProofPhotos(removed);
+      if (sweep && (await AsyncStorage.getItem(CORRUPT_BACKUP_KEY)) === null) {
+        await photos.sweepOrphanProofPhotos(keep);
+      }
+    });
+  } catch {
+    // A missing or unreadable auxiliary store defers cleanup to the next load.
+  }
 }
 
 // The background task never writes the app state itself: it queues events here and
@@ -322,17 +428,35 @@ export async function recordGeofenceEvent(event: PendingGeofenceEvent): Promise<
   eventListeners.forEach((fn) => fn());
 }
 
-export function takeGeofenceEvents(): Promise<PendingGeofenceEvent[]> {
+export function peekGeofenceEvents(): Promise<PendingGeofenceEvent[]> {
+  return enqueue(readEvents);
+}
+
+/** Only consume the exact batch represented by the successful state write.
+ * Another return can arrive while the storage write is in flight. */
+export function acknowledgeGeofenceEvents(
+  batch: PendingGeofenceEvent[],
+  saved: HomeLocationConfig
+): Promise<void> {
   return enqueue(async () => {
-    const events = await readEvents();
-    if (events.length > 0) {
-      try {
-        await AsyncStorage.removeItem(GEOFENCE_EVENTS_KEY);
-      } catch {
-        // Merging the same event twice is harmless
-      }
+    const queue = await readEvents();
+    const remaining = queue.filter((event) => {
+      const seen = batch.some((e) =>
+        e.radarGeneration === event.radarGeneration && e.at === event.at &&
+        e.type === event.type && e.outcome === event.outcome
+      );
+      if (!seen) return true;
+      if (event.radarGeneration !== saved.radarGeneration) return false;
+      const recordedAt = event.type === 'enter' ? saved.lastEnteredAt : saved.lastEvent?.at;
+      return !recordedAt || Date.parse(event.at) > Date.parse(recordedAt);
+    });
+    if (remaining.length === queue.length) return;
+    try {
+      if (remaining.length) await AsyncStorage.setItem(GEOFENCE_EVENTS_KEY, JSON.stringify(remaining));
+      else await AsyncStorage.removeItem(GEOFENCE_EVENTS_KEY);
+    } catch {
+      // Replay is idempotent. Leave the batch for the next successful save.
     }
-    return events;
   });
 }
 

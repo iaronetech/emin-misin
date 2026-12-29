@@ -1,5 +1,3 @@
-import type { Language } from '../types/models';
-
 export interface Translations {
   appName: string;
   appTagline: string;
@@ -355,7 +353,7 @@ export interface Translations {
 export const BASE_TRANSLATIONS: Record<'tr' | 'en', Translations> = {
   tr: {
     appName: 'Emin misin?',
-    appTagline: 'Kaygı giderici app',
+    appTagline: 'Çıkmadan son kontrol',
     tabs: {
       home: 'Anasayfa',
       history: 'Geçmiş',
@@ -548,7 +546,7 @@ export const BASE_TRANSLATIONS: Record<'tr' | 'en', Translations> = {
       retentionNever: 'Süresiz',
       localOnlyBadge: '%100 Cihazda Saklanır',
       localOnlyDesc:
-        'Kontrol geçmişin, ev konumun ve çektiğin fotoğraflar hiçbir sunucuya gönderilmez. Reklam ve üyelik yoktur.',
+        'Kayıtların ve fotoğrafların cihazında saklanır. Yedek dosyasını kimlerle paylaşacağını sen seçersin.',
       nameLabel: 'İsim / Hitap',
       namePlaceholder: 'İsmini yaz (isteğe bağlı)',
       saveName: 'Kaydet',
@@ -734,7 +732,7 @@ export const BASE_TRANSLATIONS: Record<'tr' | 'en', Translations> = {
 
   en: {
     appName: 'Are You Sure?',
-    appTagline: 'Everyday worry reliever',
+    appTagline: 'One last check before you go',
     tabs: {
       home: 'Home',
       history: 'History',
@@ -927,7 +925,7 @@ export const BASE_TRANSLATIONS: Record<'tr' | 'en', Translations> = {
       retentionNever: 'Forever',
       localOnlyBadge: '100% On-Device Storage',
       localOnlyDesc:
-        'Your checklist history, home coordinates, and photo proofs never leave your device. No ads, no accounts.',
+        'Records and photos are stored on this device. You choose who gets a copy of your backup.',
       nameLabel: 'Your name',
       namePlaceholder: 'Enter your name (optional)',
       saveName: 'Save',

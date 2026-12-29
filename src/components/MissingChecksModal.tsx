@@ -1,6 +1,7 @@
 import React from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { getItemEmoji } from '../domain/wittyCopy';
+import { checklistCopy } from '../i18n/checklistCopy';
 import { toLocaleUpper } from '../i18n/languages';
 import { resolveLocalizedItemTitle } from '../i18n/localeRegistry';
 import { useApp } from '../store/AppContext';
@@ -23,6 +24,7 @@ export function MissingChecksModal({
 }: MissingChecksModalProps) {
   const { palette, t, state } = useApp();
   const lang = state.preferences.language;
+  const calm = state.preferences.notificationTone === 'calm';
   const sorted = [...missed].sort((a, b) => Number(b.isCritical) - Number(a.isCritical));
 
   return (
@@ -45,16 +47,18 @@ export function MissingChecksModal({
             ]}
           >
             <Text style={[styles.monoTagText, { color: palette.danger }]}>
-              {toLocaleUpper(t.home.partialTitle, lang)}
+              {toLocaleUpper(t.home.readyHint(missed.length), lang)}
             </Text>
           </View>
 
           <Text style={[styles.title, { color: palette.text, fontFamily: FONTS.display }]}>
-            {t.home.missingTitle}
+            {calm ? checklistCopy[lang].missing : t.home.missingTitle}
           </Text>
-          <Text style={[styles.text, { color: palette.textSecondary, fontFamily: FONTS.regular }]}>
-            {t.home.missingBody}
-          </Text>
+          {!calm && (
+            <Text style={[styles.text, { color: palette.textSecondary, fontFamily: FONTS.regular }]}>
+              {t.home.missingBody}
+            </Text>
+          )}
 
           <ScrollView
             style={[
@@ -84,7 +88,7 @@ export function MissingChecksModal({
                   ]}
                 >
                   {resolveLocalizedItemTitle(
-                    { id: m.itemId, title: m.title, titleEn: m.titleEn },
+                    { ...m, id: m.itemId },
                     lang
                   )}{' '}
                   {getItemEmoji(m)}
@@ -119,7 +123,7 @@ export function MissingChecksModal({
             ]}
           >
             <Text style={[styles.secBtnText, { color: palette.textSecondary }]}>
-              {t.home.missingSave}
+              {calm ? checklistCopy[lang].savePartial : t.home.missingSave}
             </Text>
           </Pressable>
         </View>

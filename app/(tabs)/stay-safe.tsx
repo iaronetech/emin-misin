@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   Platform,
   Image,
@@ -11,6 +10,9 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { alertCopy } from '../../src/i18n/alertCopy';
+import { getRadarDisclosure } from '../../src/i18n/radarDisclosure';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BlueprintRadarVisual } from '../../src/components/BlueprintRadarVisual';
@@ -38,7 +40,7 @@ import { useAppCore } from '../../src/store/AppContext';
 import { cardShadow, FONTS, RADII } from '../../src/theme/tokens';
 
 const RADIUS_OPTIONS = [100, 150, 250];
-const TROLL_TIME_PRESETS: Array<{ hour: number; minute: number }> = [
+const TROLL_TIME_PRESETS: { hour: number; minute: number }[] = [
   { hour: 10, minute: 30 },
   { hour: 11, minute: 30 },
   { hour: 13, minute: 0 },
@@ -68,7 +70,12 @@ export default function StaySafeScreen() {
   const lang = state.preferences.language;
   const safeNow = completedSession ? isSessionComplete(completedSession) : false;
   const forecast = state.weather.snapshot;
-  const [activeSection, setActiveSection] = useState<StaySafeSection>('automation');
+  const router = useRouter();
+  const { section } = useLocalSearchParams<{ section?: string }>();
+  const activeSection: StaySafeSection = section === 'weather-proofs' || section === 'widget'
+    ? section : 'automation';
+  const web = Platform.OS === 'web';
+  const radarActive = !web && state.homeLocation.enabled;
   const [showRadarTestTools, setShowRadarTestTools] = useState(false);
   const [routineModalOpen, setRoutineModalOpen] = useState(false);
   const [capturingLocation, setCapturingLocation] = useState(false);
@@ -102,7 +109,9 @@ export default function StaySafeScreen() {
     if (!isToday) {
       return { checkedToday: false, text: t.troll.statusTomorrow(hhmm) };
     }
-    const ctx = resolveTrollWeatherContext(state.weather.enabled ? forecast : null);
+    const ctx = resolveTrollWeatherContext(
+      state.weather.enabled && !forecast?.isFallbackLocation && !forecast?.isSimulated ? forecast : null
+    );
     const weatherLabel =
       ctx === 'rain'
         ? t.troll.weatherTagRain
@@ -141,11 +150,22 @@ export default function StaySafeScreen() {
     else Alert.alert(title, body);
   };
 
+  const confirmRadarUse = (onContinue: () => void) => {
+    // Web saves a location for weather only and never starts a geofence.
+    if (web) return onContinue();
+    const { message, buttons } = getRadarDisclosure(lang, onContinue);
+    Alert.alert(t.staySafe.radarTitle, message, buttons, { cancelable: true });
+  };
+
   const handleSetHomeLocation = async () => {
     setCapturingLocation(true);
     try {
       const res = await setHomeLocationCurrent();
-      if (!res.ok) showRadarError(res.denied);
+      if (res.notificationsDenied) {
+        Alert.alert(t.staySafe.notifDeniedTitle, t.staySafe.notifDeniedBody);
+      } else if (!res.ok) {
+        showRadarError(res.denied);
+      }
     } finally {
       setCapturingLocation(false);
     }
@@ -206,12 +226,12 @@ export default function StaySafeScreen() {
                 {
                   backgroundColor: safeNow
                     ? palette.accentSoft
-                    : state.homeLocation.enabled
+                    : radarActive
                       ? palette.primarySoftStrong
                       : palette.surface,
                   borderColor: safeNow
                     ? palette.success
-                    : state.homeLocation.enabled
+                    : radarActive
                       ? palette.primary
                       : palette.border,
                 },
@@ -223,7 +243,7 @@ export default function StaySafeScreen() {
                 color={
                   safeNow
                     ? palette.success
-                    : state.homeLocation.enabled
+                    : radarActive
                       ? palette.primary
                       : palette.textMuted
                 }
@@ -234,7 +254,7 @@ export default function StaySafeScreen() {
                   {
                     color: safeNow
                       ? palette.success
-                      : state.homeLocation.enabled
+                      : radarActive
                         ? palette.primary
                         : palette.textSecondary,
                   },
@@ -244,7 +264,7 @@ export default function StaySafeScreen() {
                   ? toLocaleUpper(t.home.missingTitle, lang)
                   : completedSession
                     ? `${formatTimeHHMM(completedSession.completedAt)} ✓`
-                    : state.homeLocation.enabled
+                    : radarActive
                       ? toLocaleUpper(t.staySafe.radarActive, lang)
                       : toLocaleUpper(t.staySafe.statusPending, lang)}
               </Text>
@@ -263,7 +283,7 @@ export default function StaySafeScreen() {
               return (
                 <Pressable
                   key={seg.id}
-                  onPress={() => setActiveSection(seg.id)}
+                  onPress={() => router.setParams({ section: seg.id })}
                   style={[
                     styles.segBtn,
                     active && { backgroundColor: palette.primary },
@@ -314,7 +334,7 @@ export default function StaySafeScreen() {
                 <BlueprintRadarVisual
                   palette={palette}
                   lang={lang}
-                  enabled={state.homeLocation.enabled}
+                  enabled={radarActive}
                   latitude={state.homeLocation.latitude}
                   longitude={state.homeLocation.longitude}
                   radiusMeters={state.homeLocation.radiusMeters}
@@ -336,28 +356,32 @@ export default function StaySafeScreen() {
                         style={[
                           styles.radarState,
                           {
-                            color: state.homeLocation.enabled
+                            color: radarActive
                               ? palette.success
                               : palette.textMuted,
                           },
                         ]}
                       >
-                        {state.homeLocation.enabled
+                        {web ? alertCopy[lang].preview : radarActive
                           ? t.staySafe.radarActive
                           : t.staySafe.radarInactive}
                       </Text>
                     </View>
                   </View>
                   <Switch
-                    value={state.homeLocation.enabled}
-                    onValueChange={(val) => void handleToggleRadar(val)}
+                    value={radarActive}
+                    disabled={web}
+                    onValueChange={(enabled) => {
+                      if (enabled) confirmRadarUse(() => void handleToggleRadar(true));
+                      else void handleToggleRadar(false);
+                    }}
                     trackColor={{ false: palette.borderStrong, true: palette.primary }}
-                    thumbColor="#FFFFFF"
+                    thumbColor={radarActive ? palette.textOnPrimary : '#FFFFFF'}
                   />
                 </View>
 
                 <Text style={[styles.cardDesc, { color: palette.textSecondary }]}>
-                  {t.staySafe.radarDesc}
+                  {web ? alertCopy[lang].web : t.staySafe.radarDesc}
                 </Text>
 
                 <View
@@ -391,7 +415,7 @@ export default function StaySafeScreen() {
                       : t.staySafe.locationNotSet}
                   </Text>
                   <Pressable
-                    onPress={() => void handleSetHomeLocation()}
+                    onPress={() => confirmRadarUse(() => void handleSetHomeLocation())}
                     disabled={capturingLocation}
                     style={[
                       styles.inlineActionPill,
@@ -412,7 +436,7 @@ export default function StaySafeScreen() {
                 </View>
 
                 {/* Radius selector */}
-                <View style={styles.radiusRow}>
+                {!web && <View style={styles.radiusRow}>
                   {RADIUS_OPTIONS.map((r) => {
                     const active = state.homeLocation.radiusMeters === r;
                     return (
@@ -444,10 +468,10 @@ export default function StaySafeScreen() {
                       </Pressable>
                     );
                   })}
-                </View>
+                </View>}
 
                 {/* Collapsible Test Tools Drawer */}
-                <Pressable
+                {__DEV__ && <Pressable
                   onPress={() => setShowRadarTestTools((v) => !v)}
                   style={styles.drawerToggle}
                 >
@@ -459,9 +483,9 @@ export default function StaySafeScreen() {
                     size={16}
                     color={palette.primary}
                   />
-                </Pressable>
+                </Pressable>}
 
-                {showRadarTestTools ? (
+                {__DEV__ && showRadarTestTools ? (
                   <View
                     style={[
                       styles.simBox,
@@ -540,7 +564,7 @@ export default function StaySafeScreen() {
                       {t.staySafe.routinesTitle}
                     </Text>
                   </View>
-                  <Pressable
+                  {!web && <Pressable
                     onPress={() => setRoutineModalOpen(true)}
                     style={[styles.addSmallBtn, { backgroundColor: palette.primary }]}
                   >
@@ -550,8 +574,11 @@ export default function StaySafeScreen() {
                     >
                       {t.staySafe.addRoutine}
                     </Text>
-                  </Pressable>
+                  </Pressable>}
                 </View>
+                {web && <Text style={[styles.cardDesc, { color: palette.textSecondary }]}>
+                  {alertCopy[lang].preview}
+                </Text>}
 
                 {state.routines.length === 0 ? (
                   <Text style={[styles.emptyInline, { color: palette.textMuted }]}>
@@ -596,7 +623,8 @@ export default function StaySafeScreen() {
                         </Pressable>
 
                         <Switch
-                          value={rt.enabled}
+                          value={!web && rt.enabled}
+                          disabled={web}
                           onValueChange={() => {
                             void toggleRoutine(rt.id).then((ok) => {
                               if (!ok && !rt.enabled) {
@@ -611,7 +639,7 @@ export default function StaySafeScreen() {
                             false: palette.borderStrong,
                             true: palette.primary,
                           }}
-                          thumbColor="#FFFFFF"
+                          thumbColor={!web && rt.enabled ? palette.textOnPrimary : '#FFFFFF'}
                         />
                       </View>
                     ))}
@@ -658,7 +686,8 @@ export default function StaySafeScreen() {
                     </View>
                   </View>
                   <Switch
-                    value={state.trollReminders.enabled}
+                    value={!web && state.trollReminders.enabled}
+                    disabled={web}
                     onValueChange={(val) => {
                       void setTrollRemindersEnabled(val).then((ok) => {
                         if (!ok && val) {
@@ -670,7 +699,7 @@ export default function StaySafeScreen() {
                       });
                     }}
                     trackColor={{ false: palette.borderStrong, true: palette.primary }}
-                    thumbColor="#FFFFFF"
+                    thumbColor={!web && state.trollReminders.enabled ? palette.textOnPrimary : '#FFFFFF'}
                   />
                 </View>
 
@@ -680,10 +709,10 @@ export default function StaySafeScreen() {
                     { color: palette.textSecondary, fontFamily: FONTS.regular },
                   ]}
                 >
-                  {t.troll.cardDesc}
+                  {web ? alertCopy[lang].preview : t.troll.cardDesc}
                 </Text>
 
-                {state.trollReminders.enabled ? (
+                {!web && state.trollReminders.enabled ? (
                   <>
                     {/* Live smart status pill */}
                     <View
@@ -788,6 +817,7 @@ export default function StaySafeScreen() {
                 <SoundPickerGrid variant="compact" />
 
                 {/* Instant live tester: random button + 5 context chips */}
+                {__DEV__ && <>
                 <Pressable
                   onPress={() => void triggerTrollNotificationNow()}
                   style={({ pressed }) => [
@@ -821,7 +851,7 @@ export default function StaySafeScreen() {
                       { ctx: 'wind', label: t.troll.ctxWind },
                       { ctx: 'sun', label: t.troll.ctxSun },
                       { ctx: 'inactive', label: t.troll.ctxGeneral },
-                    ] as Array<{ ctx: TrollContextKind; label: string }>
+                    ] as { ctx: TrollContextKind; label: string }[]
                   ).map((item) => (
                     <Pressable
                       key={item.ctx}
@@ -846,6 +876,7 @@ export default function StaySafeScreen() {
                     </Pressable>
                   ))}
                 </View>
+                </>}
               </View>
             </View>
           ) : null}

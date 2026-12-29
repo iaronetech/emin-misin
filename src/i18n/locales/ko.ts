@@ -3,7 +3,7 @@ import type { LocalePack } from '../localeCatalogTypes.ts';
 export const KO_LOCALE_PACK: LocalePack = {
   ui: {
     appName: '확실해?',
-    appTagline: '외출 전 불안 끝내는 한 컷 체크',
+    appTagline: '외출 전 마지막 확인',
     tabs: {
       home: '홈',
       history: '기록',
@@ -195,7 +195,7 @@ export const KO_LOCALE_PACK: LocalePack = {
       retentionNever: '계속 보관',
       localOnlyBadge: '100% 기기 내 저장',
       localOnlyDesc:
-        '체크 기록, 집 위치, 인증 사진은 절대 외부 서버로 전송되지 않아요. 광고도, 회원가입도 없어요.',
+        '기록과 사진은 이 기기에 저장됩니다. 백업을 공유할 사람은 직접 선택합니다.',
       nameLabel: '이름 / 호칭',
       namePlaceholder: '불리고 싶은 이름 입력 (선택)',
       saveName: '저장',
@@ -2208,6 +2208,66 @@ export const KO_LOCALE_PACK: LocalePack = {
       label: '부드러운 차임벨',
       shortLabel: '차임벨',
       desc: '마음이 편안해지는 따뜻한 3화음 종소리',
+    },
+    lagoon: {
+      label: '라군',
+      shortLabel: '라군',
+      desc: '물방울이 물 위에 퐁당 떨어지는 소리',
+    },
+    sunset: {
+      label: '노을',
+      shortLabel: '노을',
+      desc: '나무를 가볍게 두드릴 때 나는 포근한 울림',
+    },
+    aurora: {
+      label: '오로라',
+      shortLabel: '오로라',
+      desc: '수정처럼 맑게 울리다 부드럽게 사라지는 소리',
+    },
+    blossom: {
+      label: '벚꽃',
+      shortLabel: '벚꽃',
+      desc: '꽃잎이 스치는 소리와 도자기를 살짝 두드리는 맑은 울림',
+    },
+    forest: {
+      label: '소나무 숲',
+      shortLabel: '솔숲',
+      desc: '솔잎이 바스락거리는 사이로 잔가지가 똑 부러지는 소리',
+    },
+    harbor: {
+      label: '푸른 저녁',
+      shortLabel: '저녁빛',
+      desc: '잔잔한 파도 사이로 들려오는 부표의 종소리',
+    },
+    dunes: {
+      label: '모래 언덕',
+      shortLabel: '모래',
+      desc: '바람에 모래알이 사르르 흩날리는 소리',
+    },
+    neon: {
+      label: '네온 도시',
+      shortLabel: '네온',
+      desc: '높은 음에서 낮은 음으로 빠르게 내려가는 짧은 전자음',
+    },
+    lavender: {
+      label: '라벤더',
+      shortLabel: '라벤더',
+      desc: '작은 유리병의 마개가 퐁 하고 열리는 소리',
+    },
+    reef: {
+      label: '산호초',
+      shortLabel: '산호',
+      desc: '물속에서 작은 기포가 보글보글 올라오는 소리',
+    },
+    alpine: {
+      label: '눈 덮인 봉우리',
+      shortLabel: '설봉',
+      desc: '갓 내린 눈을 한 발 내디딜 때 나는 뽀드득 소리',
+    },
+    cappadocia: {
+      label: '카파도키아',
+      shortLabel: '카파도키아',
+      desc: '열기구 버너에서 불꽃이 뿜어져 나오는 낮은 소리',
     },
     silent: {
       label: '무음',

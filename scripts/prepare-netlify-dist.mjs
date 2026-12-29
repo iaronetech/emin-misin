@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { privacyPage } from './privacy-page.mjs';
 
 /**
  * Post-export script for Netlify Drop & static hosting compatibility:
@@ -49,3 +50,5 @@ if (!fs.existsSync(redirectsPath)) {
   fs.writeFileSync(redirectsPath, '/* /index.html 200\n', 'utf8');
   console.log('Created dist/_redirects');
 }
+
+fs.writeFileSync(path.join(distDir, 'gizlilik.html'), privacyPage(), 'utf8');

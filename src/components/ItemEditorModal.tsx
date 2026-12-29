@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -64,7 +64,11 @@ interface ItemEditorModalProps {
   onDelete?: (itemId: string) => void;
 }
 
-export function ItemEditorModal({
+export function ItemEditorModal(props: ItemEditorModalProps) {
+  return props.visible ? <ItemEditorModalForm {...props} /> : null;
+}
+
+function ItemEditorModalForm({
   visible,
   editingItem,
   onClose,
@@ -74,32 +78,20 @@ export function ItemEditorModal({
   const { palette, t, state } = useApp();
   const lang = state.preferences.language;
 
-  const [title, setTitle] = useState('');
-  const [subtitle, setSubtitle] = useState('');
-  const [pastLabel, setPastLabel] = useState('');
-  const [icon, setIcon] = useState<ItemIconName>('checkmark-circle-outline');
-  const [isCritical, setIsCritical] = useState(false);
-
-  useEffect(() => {
-    if (visible) {
-      if (editingItem) {
-        setTitle(resolveLocalizedItemTitle(editingItem, lang));
-        setSubtitle(resolveLocalizedItemSubtitle(editingItem, lang));
-        setPastLabel(resolveLocalizedPastLabel(editingItem, lang));
-        setIcon(editingItem.icon);
-        setIsCritical(editingItem.isCritical);
-      } else {
-        setTitle('');
-        setSubtitle('');
-        setPastLabel('');
-        setIcon('checkmark-circle-outline');
-        setIsCritical(false);
-      }
-    }
-  }, [visible, editingItem, lang]);
+  const [title, setTitle] = useState(() =>
+    editingItem ? resolveLocalizedItemTitle(editingItem, lang) : ''
+  );
+  const [subtitle, setSubtitle] = useState(() =>
+    editingItem ? resolveLocalizedItemSubtitle(editingItem, lang) : ''
+  );
+  const [pastLabel, setPastLabel] = useState(() =>
+    editingItem ? resolveLocalizedPastLabel(editingItem, lang) : ''
+  );
+  const [icon, setIcon] = useState<ItemIconName>(editingItem?.icon ?? 'checkmark-circle-outline');
+  const [isCritical, setIsCritical] = useState(editingItem?.isCritical ?? false);
+  const cleanTitle = title.trim();
 
   const handleSave = () => {
-    const cleanTitle = title.trim();
     if (!cleanTitle) return;
     onSave({
       id: editingItem?.id,
@@ -222,7 +214,7 @@ export function ItemEditorModal({
                 value={isCritical}
                 onValueChange={setIsCritical}
                 trackColor={{ false: palette.borderStrong, true: palette.primary }}
-                thumbColor="#FFFFFF"
+                thumbColor={isCritical ? palette.textOnPrimary : '#FFFFFF'}
               />
             </View>
 
@@ -277,15 +269,18 @@ export function ItemEditorModal({
 
             <Pressable
               onPress={handleSave}
-              disabled={!title.trim()}
+              disabled={!cleanTitle}
               style={[
                 styles.saveBtn,
                 {
-                  backgroundColor: title.trim() ? palette.primary : palette.borderStrong,
+                  backgroundColor: cleanTitle ? palette.primary : palette.surfaceMuted,
                 },
               ]}
             >
-              <Text style={[styles.btnText, { color: palette.textOnPrimary }]}>
+              <Text style={[
+                styles.btnText,
+                { color: cleanTitle ? palette.textOnPrimary : palette.textSecondary },
+              ]}>
                 {t.modals.save}
               </Text>
             </Pressable>

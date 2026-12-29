@@ -3,7 +3,7 @@ import type { LocalePack } from '../localeCatalogTypes.ts';
 export const JA_LOCALE_PACK: LocalePack = {
   ui: {
     appName: '大丈夫かな？',
-    appTagline: 'お出かけ前の安心チェック',
+    appTagline: 'お出かけ前の最終チェック',
     tabs: {
       home: 'ホーム',
       history: '履歴',
@@ -197,7 +197,7 @@ export const JA_LOCALE_PACK: LocalePack = {
       retentionNever: 'ずっと保存',
       localOnlyBadge: '100% 端末内だけで保存',
       localOnlyDesc:
-        'チェック履歴・自宅の位置・確認写真は外部サーバーに一切送信されません。広告もアカウント登録もゼロ。',
+        '記録と写真はこの端末に保存されます。バックアップの共有先は自分で選べます。',
       nameLabel: 'ニックネーム',
       namePlaceholder: '名前を入力（任意）',
       saveName: '保存',
@@ -2180,6 +2180,66 @@ export const JA_LOCALE_PACK: LocalePack = {
       label: 'やさしいチャイム',
       shortLabel: 'チャイム',
       desc: 'ふんわり落ち着いた和音チャイム',
+    },
+    lagoon: {
+      label: 'ラグーン',
+      shortLabel: 'ラグーン',
+      desc: '水面にしずくがぽちゃんと落ちる音',
+    },
+    sunset: {
+      label: '夕焼け',
+      shortLabel: '夕焼け',
+      desc: '木を軽くたたいたときの温かみのある音',
+    },
+    aurora: {
+      label: 'オーロラ',
+      shortLabel: 'オーロラ',
+      desc: 'ふわりと消えていく水晶のような澄んだ響き',
+    },
+    blossom: {
+      label: '桜の花',
+      shortLabel: '桜',
+      desc: '花びらのかすかな音と、磁器を軽くたたく澄んだ響き',
+    },
+    forest: {
+      label: '松林',
+      shortLabel: '松林',
+      desc: '松葉のそよぎに混じって小枝がパキッと折れる音',
+    },
+    harbor: {
+      label: 'ブルーアワー',
+      shortLabel: '薄暮',
+      desc: '穏やかな波間に響くブイの鐘の音',
+    },
+    dunes: {
+      label: '砂丘',
+      shortLabel: '砂丘',
+      desc: '風に吹かれた砂がさらさらと流れる音',
+    },
+    neon: {
+      label: 'ネオン街',
+      shortLabel: 'ネオン',
+      desc: '高い音から低い音へすっと下がる短い電子音',
+    },
+    lavender: {
+      label: 'ラベンダー',
+      shortLabel: 'ラベンダー',
+      desc: '小さなガラス瓶の栓がポンと抜ける音',
+    },
+    reef: {
+      label: 'サンゴ礁',
+      shortLabel: 'サンゴ',
+      desc: '水中を小さな泡がぷくぷくと昇る音',
+    },
+    alpine: {
+      label: '雪の峰',
+      shortLabel: '雪山',
+      desc: '降りたての雪を一歩踏みしめる音',
+    },
+    cappadocia: {
+      label: 'カッパドキア',
+      shortLabel: 'カッパドキア',
+      desc: '熱気球のバーナーがゴーッと低く鳴る音',
     },
     silent: {
       label: 'サイレント',

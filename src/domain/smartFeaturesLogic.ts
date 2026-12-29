@@ -4,7 +4,8 @@ import type {
   Language,
   SavedLocationProof,
 } from '../types/models';
-import { getLocalePack } from '../i18n/localeRegistry.ts';
+import { getLocalePack, resolveLocalizedItemTitle } from '../i18n/localeRegistry.ts';
+import { isSessionComplete } from './logic.ts';
 import { getItemEmoji } from './wittyCopy.ts';
 
 // === 1. APPLIANCE / COOKING COUNTDOWN TIMER ===
@@ -33,7 +34,8 @@ export function getRemainingCountdownMs(
   if (!timer) return 0;
   const end = new Date(timer.endsAt).getTime();
   if (!Number.isFinite(end)) return 0;
-  return Math.max(0, end - nowMs);
+  // Before the next clock tick, a newly created timer may have a newer start time.
+  return Math.max(0, Math.min(end - nowMs, timer.durationMinutes * 60_000));
 }
 
 export function formatCountdownRemaining(ms: number, lang: Language): string {
@@ -127,6 +129,7 @@ export function buildSmsUrl(
 // === 3. WORRY REPORT CARD ("KAYGI KARNESİ") ===
 export interface WorryLeaderboardEntry {
   itemId: string;
+  isUserEdited?: boolean;
   title: string;
   emoji: string;
   count: number;
@@ -145,10 +148,11 @@ export interface WorryReportCard {
 }
 
 export function computeWorryReportCard(
-  sessions: CheckSession[],
+  history: CheckSession[],
   lastParkedLocation: SavedLocationProof | null | undefined,
   lang: Language
 ): WorryReportCard {
+  const sessions = history.filter(isSessionComplete);
   const checkCounts = new Map<string, WorryLeaderboardEntry>();
   const photoCounts = new Map<string, WorryLeaderboardEntry>();
   let totalWorriesSilenced = 0;
@@ -157,39 +161,36 @@ export function computeWorryReportCard(
   for (const s of sessions) {
     for (const ev of s.events) {
       totalWorriesSilenced += 1;
-      const packItem = getLocalePack(lang).items[ev.itemId];
-      const title =
-        lang === 'tr'
-          ? ev.title
-          : lang === 'en'
-            ? ev.titleEn || packItem?.title || ev.title
-            : packItem?.title || ev.titleEn || ev.title;
+      const title = resolveLocalizedItemTitle({ ...ev, id: ev.itemId }, lang);
       const emoji = getItemEmoji(ev);
-      const prev = checkCounts.get(ev.itemId);
-      checkCounts.set(ev.itemId, {
+      const key = ev.isUserEdited ? JSON.stringify([ev.itemId, ev.title]) : ev.itemId;
+      const prev = checkCounts.get(key);
+      checkCounts.set(key, {
         itemId: ev.itemId,
+        isUserEdited: ev.isUserEdited,
         title,
         emoji,
         count: (prev?.count ?? 0) + 1,
       });
 
       if (ev.photoUri) {
-        const pPrev = photoCounts.get(ev.itemId);
-        photoCounts.set(ev.itemId, {
+        const pPrev = photoCounts.get(key);
+        photoCounts.set(key, {
           itemId: ev.itemId,
+          isUserEdited: ev.isUserEdited,
           title,
           emoji,
           count: (pPrev?.count ?? 0) + 1,
         });
       }
 
-      if (ev.location || ev.itemId === 'opt-car-parked-location') {
+      if (ev.location) {
         parkingSavesCount += 1;
       }
     }
   }
 
-  if (parkingSavesCount === 0 && lastParkedLocation) {
+  if (parkingSavesCount === 0 && sessions.length > 0 && lastParkedLocation) {
     parkingSavesCount = 1;
   }
 
@@ -202,7 +203,7 @@ export function computeWorryReportCard(
     const wr = getLocalePack(lang).dynamic.worryReport;
     let rankEmoji = '🐣';
     let rankTitle = wr.ranks.rookie;
-    let rankSubtitle =
+    const rankSubtitle =
       totalWorriesSilenced > 0 ? wr.subtitleActive(totalWorriesSilenced) : wr.subtitleZero;
 
     if (totalWorriesSilenced >= 50) {
@@ -259,14 +260,14 @@ export function computeWorryReportCard(
       lang === 'en'
         ? 'Your brain tried to panic — you brought receipts every time.'
         : 'Beynin her “acaba?” dediğinde önüne saat damgalı delil koydun.';
-  } else if (topWorry?.itemId.includes('stove')) {
+  } else if (topWorry?.itemId.includes('stove') && !topWorry.isUserEdited) {
     rankEmoji = '🔥';
     rankTitle = lang === 'en' ? 'Stove Knob Detective' : 'Ocak Dedektifi';
     rankSubtitle =
       lang === 'en'
         ? 'Firefighters have officially crossed your street off their list.'
         : 'İtfaiye senin mahalleyi listeden çıkardı, gönlün rahat olsun.';
-  } else if (topWorry?.itemId.includes('door')) {
+  } else if (topWorry?.itemId.includes('door') && !topWorry.isUserEdited) {
     rankEmoji = '🔐';
     rankTitle = lang === 'en' ? 'Door Handle Inspector' : 'Kapı Kolu Müfettişi';
     rankSubtitle =

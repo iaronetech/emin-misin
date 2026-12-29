@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { getLocalizedItemTitle } from '../domain/logic';
+import { privacyCopy } from '../i18n/privacy';
 import { describeWeatherCode } from '../domain/weatherLogic';
 import { convertTempFromC, formatTemperature } from '../i18n/languages';
 import { useAppCore, useLiveSignals } from '../store/AppContext';
@@ -35,7 +36,7 @@ export function SmartWeatherCard() {
       ? t.weather.simCold.replace(/8\s?°C/, formatTemperature(8, 'F'))
       : t.weather.simCold;
 
-  const simOptions: Array<{ kind: WeatherSuggestionKind; label: string }> = [
+  const simOptions: { kind: WeatherSuggestionKind; label: string }[] = [
     { kind: 'rain', label: t.weather.simRain },
     { kind: 'cold-evening', label: coldSimLabel },
     { kind: 'wind', label: t.weather.simWind },
@@ -73,10 +74,13 @@ export function SmartWeatherCard() {
           onValueChange={setWeatherEnabled}
           accessibilityLabel={t.weather.cardTitle}
           trackColor={{ false: palette.borderStrong, true: palette.primary }}
-          thumbColor="#FFFFFF"
+          thumbColor={state.weather.enabled ? palette.textOnPrimary : '#FFFFFF'}
         />
       </View>
 
+      <Text style={[styles.details, { color: palette.textSecondary }]}>
+        {privacyCopy[lang].weather}
+      </Text>
       {state.weather.enabled ? (
         <>
           {forecast ? (
@@ -151,9 +155,20 @@ export function SmartWeatherCard() {
                 </Text>
               )}
             </View>
-          ) : null}
+          ) : weatherLoading ? (
+            <ActivityIndicator color={palette.primary} />
+          ) : (
+            <Pressable accessibilityRole="button" onPress={() => void refreshWeather(true)}>
+              <Text style={[styles.details, { color: palette.textSecondary }]}>
+                {privacyCopy[lang].unavailable}
+              </Text>
+              <Text style={[styles.drawerToggleText, { color: palette.primary }]}>
+                {t.weather.refreshBtn}
+              </Text>
+            </Pressable>
+          )}
 
-          <Pressable
+          {__DEV__ && <Pressable
             onPress={() => setShowTestTools((v) => !v)}
             accessibilityRole="button"
             accessibilityState={{ expanded: showTestTools }}
@@ -167,9 +182,9 @@ export function SmartWeatherCard() {
               size={16}
               color={palette.primary}
             />
-          </Pressable>
+          </Pressable>}
 
-          {showTestTools ? (
+          {__DEV__ && showTestTools ? (
             <View style={styles.simGrid}>
               {simOptions.map((opt) => {
                 const active =

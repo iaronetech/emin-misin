@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { formatTimeHHMM } from '../domain/logic';
@@ -18,8 +18,8 @@ export function WidgetPreviewCard() {
     syncWidgetNow,
   } = useApp();
 
-  const [previewTab, setPreviewTab] = useState<'lock' | 'home'>('lock');
-  const nativeAvailable = isNativeWidgetRuntimeAvailable();
+  const [previewTab, setPreviewTab] = useState<'lock' | 'home'>(Platform.OS === 'android' ? 'home' : 'lock');
+  const nativeAvailable = isNativeWidgetRuntimeAvailable() && state.widget.enabled;
   const isChecked = widgetSnapshot.status === 'checked';
   const nowClock = formatTimeHHMM(new Date().toISOString());
 
@@ -38,7 +38,7 @@ export function WidgetPreviewCard() {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[styles.title, { color: palette.text }]}>
-            {t.widget.cardTitle}
+            {Platform.OS === 'android' ? t.widget.tabHomeScreen : t.widget.cardTitle}
           </Text>
           <Text style={[styles.subtitle, { color: palette.textMuted }]}>
             {t.widget.cardSubtitle}
@@ -77,7 +77,7 @@ export function WidgetPreviewCard() {
             { id: 'lock', label: t.widget.tabLockScreen, icon: 'lock-closed-outline' as const },
             { id: 'home', label: t.widget.tabHomeScreen, icon: 'apps-outline' as const },
           ] as const
-        ).map((tab) => {
+        ).filter((tab) => Platform.OS !== 'android' || tab.id === 'home').map((tab) => {
           const active = previewTab === tab.id;
           return (
             <Pressable
@@ -249,7 +249,7 @@ export function WidgetPreviewCard() {
               <Text
                 style={[
                   styles.smallWidgetBrand,
-                  { color: isChecked ? '#DBEAFE' : palette.primary },
+                  { color: isChecked ? palette.textOnPrimary : palette.primary },
                 ]}
               >
                 {widgetSnapshot.appName}
@@ -257,17 +257,17 @@ export function WidgetPreviewCard() {
               <Text
                 style={[
                   styles.smallWidgetBig,
-                  { color: isChecked ? '#FFFFFF' : palette.text },
+                  { color: isChecked ? palette.textOnPrimary : palette.text },
                 ]}
               >
-                {widgetSnapshot.completedTime
+                {isChecked && widgetSnapshot.completedTime
                   ? `✓ ${widgetSnapshot.completedTime}`
                   : `${widgetSnapshot.checkedCount}/${widgetSnapshot.totalCount}`}
               </Text>
               <Text
                 style={[
                   styles.smallWidgetFoot,
-                  { color: isChecked ? '#EFF6FF' : palette.textSecondary },
+                  { color: isChecked ? palette.textOnPrimary : palette.textSecondary },
                 ]}
                 numberOfLines={2}
               >
@@ -280,7 +280,7 @@ export function WidgetPreviewCard() {
                 {t.widget.instantReliefTitle}
               </Text>
               <Text style={[styles.smallInfoDesc, { color: palette.textSecondary }]}>
-                {t.widget.instantReliefDesc}
+                {Platform.OS === 'android' ? t.widget.tabHomeScreen : t.widget.instantReliefDesc}
               </Text>
             </View>
           </View>
@@ -303,16 +303,18 @@ export function WidgetPreviewCard() {
           </Text>
         </View>
         <Switch
+          accessibilityLabel={t.widget.showWeatherLabel}
           value={state.widget.showWeatherHint}
           onValueChange={setWidgetShowWeatherHint}
           trackColor={{ false: palette.borderStrong, true: palette.primary }}
-          thumbColor="#FFFFFF"
+          thumbColor={state.widget.showWeatherHint ? palette.textOnPrimary : '#FFFFFF'}
         />
       </View>
 
       {/* Sync button + platform setup note */}
-      <View style={styles.footerRow}>
+      {nativeAvailable && <View style={styles.footerRow}>
         <Pressable
+          accessibilityRole="button"
           onPress={syncWidgetNow}
           style={[styles.syncBtn, { backgroundColor: palette.primarySoft }]}
         >
@@ -326,7 +328,7 @@ export function WidgetPreviewCard() {
             {t.widget.lastSynced(formatTimeHHMM(state.widget.lastSyncedAt))}
           </Text>
         ) : null}
-      </View>
+      </View>}
 
       <Text style={[styles.setupHint, { color: palette.textMuted }]}>
         {t.widget.setupHint}

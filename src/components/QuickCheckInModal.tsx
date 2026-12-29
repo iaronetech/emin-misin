@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   KeyboardAvoidingView,
   Linking,
@@ -18,115 +18,75 @@ import {
   buildWhatsAppUrl,
   getQuickMessageTemplates,
 } from '../domain/smartFeaturesLogic';
+import { checklistCopy } from '../i18n/checklistCopy';
 import { getExtraLocaleCopy } from '../i18n/extraLocaleCopy';
 import { useApp } from '../store/AppContext';
 import { cardShadow, FONTS, RADII } from '../theme/tokens';
 
 interface QuickCheckInModalProps {
-  visible: boolean;
-  itemId: string | null;
+  itemId: string;
   onClose: () => void;
 }
 
 export function QuickCheckInModal({
-  visible,
   itemId,
   onClose,
 }: QuickCheckInModalProps) {
-  const { palette, state, saveQuickContact, markItemChecked } = useApp();
+  const { palette, t, state, saveQuickContact, markItemChecked } = useApp();
   const lang = state.preferences.language;
   const copy = getExtraLocaleCopy(lang).quickCheckInModal;
 
   const [contactName, setContactName] = useState(state.quickContact?.name ?? '');
   const [contactPhone, setContactPhone] = useState(state.quickContact?.phone ?? '');
   const [selectedTplId, setSelectedTplId] = useState('left-safe');
-  const [messageText, setMessageText] = useState('');
-
-  const templates = useMemo(
-    () => getQuickMessageTemplates(lang, contactName),
-    [lang, contactName]
+  const [draft, setDraft] = useState<string | null>(null);
+  const [status, setStatus] = useState<'confirm' | 'copied' | 'failed' | null>(null);
+  const labels = checklistCopy[lang];
+  const calm = state.preferences.notificationTone === 'calm';
+  const templates = getQuickMessageTemplates(lang, contactName).filter(
+    (tpl) => !calm || tpl.id !== 'checked-home'
   );
+  const selected = templates.find((tpl) => tpl.id === selectedTplId) ?? templates[0];
+  const greeting = contactName.trim() ? contactName.trim() + ', ' : '';
+  const messageText = draft ?? (selected.id === 'left-safe' ? greeting + labels.leaving : selected.text);
+  const body = messageText.trim();
 
-  useEffect(() => {
-    if (!visible) return;
-    setContactName(state.quickContact?.name ?? '');
-    setContactPhone(state.quickContact?.phone ?? '');
-    const initialTemplates = getQuickMessageTemplates(
-      lang,
-      state.quickContact?.name ?? ''
-    );
-    setSelectedTplId(initialTemplates[0].id);
-    setMessageText(initialTemplates[0].text);
-  }, [visible, state.quickContact?.name, state.quickContact?.phone, lang]);
-
-  const handleSelectTemplate = (tplId: string) => {
-    setSelectedTplId(tplId);
-    const found = templates.find((t) => t.id === tplId);
-    if (found) setMessageText(found.text);
-  };
-
-  const persistContactAndCheck = () => {
-    saveQuickContact({ name: contactName.trim(), phone: contactPhone.trim() });
-    if (itemId) markItemChecked(itemId);
-  };
-
-  const handleSendWhatsApp = async () => {
-    const body = messageText.trim();
+  // Opening a composer or copying text does not establish delivery.
+  const prepareMessage = async (method: 'whatsapp' | 'sms' | 'share') => {
     if (!body) return;
-    persistContactAndCheck();
-    const url = buildWhatsAppUrl(contactPhone, body, lang);
-    if (Platform.OS === 'web') {
-      if (typeof window !== 'undefined') {
-        window.open(url, '_blank', 'noopener,noreferrer');
-      }
-    } else {
-      try {
-        await Linking.openURL(url);
-      } catch {
-        // Ignore if WhatsApp is not installed
-      }
-    }
-    onClose();
-  };
-
-  const handleSendSms = async () => {
-    const body = messageText.trim();
-    if (!body) return;
-    persistContactAndCheck();
-    const platform: 'ios' | 'android' | 'web' =
-      Platform.OS === 'ios'
-        ? 'ios'
-        : Platform.OS === 'android'
-          ? 'android'
-          : 'web';
-    const url = buildSmsUrl(contactPhone, body, platform);
+    setStatus(null);
     try {
-      await Linking.openURL(url);
-    } catch {
-      // Safe fallback
-    }
-    onClose();
-  };
-
-  const handleShare = async () => {
-    const body = messageText.trim();
-    if (!body) return;
-    persistContactAndCheck();
-    try {
-      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+      if (method === 'share' && Platform.OS === 'web') {
         await navigator.clipboard.writeText(body);
-      } else {
-        await Share.share({ message: body });
+        setStatus('copied');
+        return;
       }
+      if (method === 'share') {
+        const result = await Share.share({ message: body });
+        if (result.action === Share.dismissedAction) return;
+      } else if (method === 'whatsapp') {
+        const url = buildWhatsAppUrl(contactPhone, body, lang);
+        if (Platform.OS === 'web') window.open(url, '_blank', 'noopener,noreferrer');
+        else await Linking.openURL(url);
+      } else {
+        const platform = Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : 'web';
+        await Linking.openURL(buildSmsUrl(contactPhone, body, platform));
+      }
+      setStatus('confirm');
     } catch {
-      // User dismissed share sheet
+      setStatus('failed');
     }
+  };
+
+  const confirmSent = () => {
+    saveQuickContact({ name: contactName.trim(), phone: contactPhone.trim() });
+    markItemChecked(itemId);
     onClose();
   };
 
   return (
     <Modal
-      visible={visible}
+      visible
       transparent
       animationType="slide"
       onRequestClose={onClose}
@@ -153,6 +113,8 @@ export function QuickCheckInModal({
             </View>
             <Pressable
               onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel={t.modals.close}
               style={[styles.closeBtn, { backgroundColor: palette.surfaceMuted }]}
             >
               <Ionicons name="close" size={19} color={palette.text} />
@@ -173,7 +135,7 @@ export function QuickCheckInModal({
                 </Text>
                 <TextInput
                   value={contactName}
-                  onChangeText={setContactName}
+                  onChangeText={(value) => { setContactName(value); setStatus(null); }}
                   placeholder={copy.personPlaceholder}
                   placeholderTextColor={palette.textMuted}
                   maxLength={28}
@@ -193,7 +155,7 @@ export function QuickCheckInModal({
                 </Text>
                 <TextInput
                   value={contactPhone}
-                  onChangeText={setContactPhone}
+                  onChangeText={(value) => { setContactPhone(value); setStatus(null); }}
                   placeholder={copy.phonePlaceholder}
                   placeholderTextColor={palette.textMuted}
                   keyboardType="phone-pad"
@@ -221,7 +183,11 @@ export function QuickCheckInModal({
                   return (
                     <Pressable
                       key={tpl.id}
-                      onPress={() => handleSelectTemplate(tpl.id)}
+                      onPress={() => {
+                        setSelectedTplId(tpl.id);
+                        setDraft(null);
+                        setStatus(null);
+                      }}
                       style={[
                         styles.chip,
                         {
@@ -253,7 +219,7 @@ export function QuickCheckInModal({
               </Text>
               <TextInput
                 value={messageText}
-                onChangeText={setMessageText}
+                onChangeText={(value) => { setDraft(value); setStatus(null); }}
                 multiline
                 numberOfLines={3}
                 style={[
@@ -270,10 +236,12 @@ export function QuickCheckInModal({
 
           <View style={styles.actionsRow}>
             <Pressable
-              onPress={() => void handleSendWhatsApp()}
+              disabled={!body}
+              accessibilityRole="button"
+              onPress={() => void prepareMessage('whatsapp')}
               style={({ pressed }) => [
                 styles.waBtn,
-                { backgroundColor: '#16A34A', opacity: pressed ? 0.9 : 1 },
+                { backgroundColor: '#128240', opacity: pressed ? 0.9 : 1 },
               ]}
             >
               <Ionicons name="logo-whatsapp" size={17} color="#FFFFFF" />
@@ -281,7 +249,9 @@ export function QuickCheckInModal({
             </Pressable>
 
             <Pressable
-              onPress={() => void handleSendSms()}
+              disabled={!body}
+              accessibilityRole="button"
+              onPress={() => void prepareMessage('sms')}
               style={({ pressed }) => [
                 styles.secBtn,
                 {
@@ -300,7 +270,9 @@ export function QuickCheckInModal({
             </Pressable>
 
             <Pressable
-              onPress={() => void handleShare()}
+              disabled={!body}
+              accessibilityRole="button"
+              onPress={() => void prepareMessage('share')}
               style={({ pressed }) => [
                 styles.secBtn,
                 {
@@ -320,6 +292,30 @@ export function QuickCheckInModal({
               </Text>
             </Pressable>
           </View>
+
+          {status && (
+            <Text accessibilityLiveRegion="polite" style={{ color: status === 'failed' ? palette.danger : palette.text }}>
+              {labels[status]}
+            </Text>
+          )}
+          {status && status !== 'failed' && (
+            <View style={styles.actionsRow}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={onClose}
+                style={[styles.secBtn, { borderColor: palette.borderStrong }]}
+              >
+                <Text style={[styles.secBtnText, { color: palette.text }]}>{t.modals.cancel}</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={confirmSent}
+                style={[styles.waBtn, { backgroundColor: palette.primary }]}
+              >
+                <Text style={[styles.waBtnText, { color: palette.textOnPrimary }]}>{labels.sent}</Text>
+              </Pressable>
+            </View>
+          )}
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -426,7 +422,7 @@ const styles = StyleSheet.create({
   },
   waBtn: {
     flex: 1.35,
-    height: 46,
+    minHeight: 46,
     borderRadius: RADII.md,
     flexDirection: 'row',
     alignItems: 'center',
@@ -434,13 +430,15 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   waBtnText: {
+    flexShrink: 1,
+    textAlign: 'center',
     color: '#FFFFFF',
     fontFamily: FONTS.display,
     fontSize: 13.5,
   },
   secBtn: {
     flex: 1,
-    height: 46,
+    minHeight: 46,
     borderRadius: RADII.md,
     borderWidth: 1.5,
     flexDirection: 'row',
@@ -449,6 +447,8 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   secBtnText: {
+    flexShrink: 1,
+    textAlign: 'center',
     fontFamily: FONTS.displaySemi,
     fontSize: 12.5,
   },

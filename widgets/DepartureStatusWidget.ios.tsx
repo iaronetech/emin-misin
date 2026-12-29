@@ -149,7 +149,7 @@ function DepartureStatusIosWidget(
             foregroundStyle(textColor),
           ]}
         >
-          {props.completedTime
+          {isChecked && props.completedTime
             ? `✓ ${props.completedTime}`
             : `${props.checkedCount}/${props.totalCount}`}
         </Text>

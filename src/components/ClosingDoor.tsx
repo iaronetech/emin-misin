@@ -26,11 +26,11 @@ export function ClosingDoor({
 }: ClosingDoorProps) {
   const target = doorOpenness(checkedCount, totalCount);
   const [open, setOpen] = useState(target);
-  const anim = useRef(new Animated.Value(target)).current;
+  const [anim] = useState(() => new Animated.Value(target));
   const previousTarget = useRef(target);
   const reduceMotion = useRef(false);
   const onLockedRef = useRef(onLocked);
-  onLockedRef.current = onLocked;
+  useEffect(() => { onLockedRef.current = onLocked; }, [onLocked]);
 
   useEffect(() => {
     const id = anim.addListener(({ value }) => setOpen(value));

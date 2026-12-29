@@ -84,11 +84,18 @@ export async function createProofUriResolver(): Promise<(uri: string) => string>
 }
 
 /** Removes stored photos that no saved record or active check refers to. */
-export async function sweepOrphanProofPhotos(referenced: string[]): Promise<void> {
+export async function sweepOrphanProofPhotos(
+  referenced: string[],
+  clearAll = false
+): Promise<void> {
   try {
     if (Platform.OS === 'web') {
       const keep = new Set(referenced.map((u) => u.split(WEB_MARK)[1]));
       for (const key of await webStore('readonly', (s) => s.getAllKeys())) {
+        // Another tab may have saved the blob but still be retrying a failed
+        // localStorage write. Defer orphan collection for recent files.
+        const createdAt = Number(/_(\d+)\.jpg$/.exec(String(key))?.[1]);
+        if (!clearAll && Date.now() - createdAt < 24 * 60 * 60 * 1000) continue;
         if (!keep.has(String(key))) await webStore('readwrite', (s) => s.delete(key));
       }
       return;
@@ -111,8 +118,10 @@ export async function deleteProofPhotos(uris: string[]): Promise<void> {
         if (key) await webStore('readwrite', (s) => s.delete(key));
         continue;
       }
-      if (!uri.startsWith('file://')) continue;
-      const file = new File(uri);
+      const dir = getProofDirectory();
+      const name = uri.split(`/${PROOF_DIR_NAME}/`)[1];
+      if (!name || !/^proof_[a-zA-Z0-9_-]+_\d+\.jpg$/.test(name)) continue;
+      const file = new File(dir, name);
       if (file.exists) {
         file.delete();
       }

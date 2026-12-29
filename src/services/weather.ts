@@ -7,16 +7,13 @@ export interface WeatherLocation {
   latitude: number;
   longitude: number;
   label: string;
-  isFallback: boolean;
 }
-
-const FALLBACK = { latitude: 41.0082, longitude: 28.9784, tr: 'İstanbul', en: 'Istanbul' };
 
 /** "Efeler, Aydın" style label from the OS geocoder; null when unavailable. */
 async function cityLabel(latitude: number, longitude: number): Promise<string | null> {
   if (Platform.OS === 'web') return null;
   try {
-    // City-level precision is enough; the exact position never leaves the phone.
+    // Only pass rounded coordinates to the OS geocoder.
     const [place] = await Location.reverseGeocodeAsync({
       latitude: Number(latitude.toFixed(2)),
       longitude: Number(longitude.toFixed(2)),
@@ -31,9 +28,11 @@ async function cityLabel(latitude: number, longitude: number): Promise<string | 
   }
 }
 
-async function currentPosition(): Promise<{ latitude: number; longitude: number } | null> {
+async function currentPosition(askPermission: boolean): Promise<{ latitude: number; longitude: number } | null> {
   try {
-    const permission = await Location.requestForegroundPermissionsAsync();
+    const permission = askPermission
+      ? await Location.requestForegroundPermissionsAsync()
+      : await Location.getForegroundPermissionsAsync();
     if (!permission.granted) return null;
     const last = await Location.getLastKnownPositionAsync({ maxAge: 30 * 60 * 1000 });
     const pos =
@@ -45,33 +44,21 @@ async function currentPosition(): Promise<{ latitude: number; longitude: number 
   }
 }
 
-/**
- * Weather is for where the user is now: current position first, then the saved home,
- * and Istanbul only when neither is available.
- */
+/** Never present a default city's forecast as the user's local conditions. */
 export async function resolveWeatherLocation(
   language: Language,
-  home: { latitude: number | null; longitude: number | null }
-): Promise<WeatherLocation> {
-  const here =
-    (await currentPosition()) ??
-    (home.latitude != null && home.longitude != null
-      ? { latitude: home.latitude, longitude: home.longitude }
-      : null);
+  home: { latitude: number | null; longitude: number | null },
+  askPermission: boolean
+): Promise<WeatherLocation | null> {
+  const here = await currentPosition(askPermission);
+  const labels = getExtraLocaleCopy(language);
   if (!here) {
-    return {
-      latitude: FALLBACK.latitude,
-      longitude: FALLBACK.longitude,
-      label: language === 'tr' ? FALLBACK.tr : FALLBACK.en,
-      isFallback: true,
-    };
+    if (home.latitude == null || home.longitude == null) return null;
+    return { latitude: home.latitude, longitude: home.longitude, label: labels.myHomeLabel };
   }
   return {
     ...here,
-    label:
-      (await cityLabel(here.latitude, here.longitude)) ??
-      getExtraLocaleCopy(language).myLocationLabel,
-    isFallback: false,
+    label: (await cityLabel(here.latitude, here.longitude)) ?? labels.myLocationLabel,
   };
 }
 
@@ -111,7 +98,8 @@ interface OpenMeteoAirQualityResponse {
 
 async function fetchAirQualityAndPollen(
   latitude: number,
-  longitude: number
+  longitude: number,
+  signal?: AbortSignal
 ): Promise<{ pollenLevel?: 'low' | 'moderate' | 'high'; airQualityIndex?: number }> {
   try {
     const params = new URLSearchParams({
@@ -121,13 +109,11 @@ async function fetchAirQualityAndPollen(
         'european_aqi,pm10,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen',
       timezone: 'auto',
     });
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4500);
+
     const res = await fetch(
       `https://air-quality-api.open-meteo.com/v1/air-quality?${params.toString()}`,
-      { signal: controller.signal }
+      { signal }
     );
-    clearTimeout(timer);
     if (!res.ok) return {};
     const data = (await res.json()) as OpenMeteoAirQualityResponse;
     const cur = data.current;
@@ -158,7 +144,7 @@ async function fetchAirQualityAndPollen(
 }
 
 /**
- * Fetches today's & tomorrow's forecast from Open-Meteo (100% free, zero API keys, privacy-friendly).
+ * Fetches today's & tomorrow's forecast from Open-Meteo.
  * Specifically inspects evening hours (18:00-23:00), sunset time, tomorrow's morning weather,
  * and optional pollen/air quality signals.
  */
@@ -166,7 +152,7 @@ export async function fetchOpenMeteoForecast(
   latitude: number,
   longitude: number,
   locationLabel: string,
-  isFallbackLocation = false
+  signal?: AbortSignal
 ): Promise<WeatherForecastSnapshot | null> {
   try {
     const params = new URLSearchParams({
@@ -182,19 +168,17 @@ export async function fetchOpenMeteoForecast(
     });
 
     const url = `https://api.open-meteo.com/v1/forecast?${params.toString()}`;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
 
     const [response, aqData] = await Promise.all([
-      fetch(url, { signal: controller.signal }),
-      fetchAirQualityAndPollen(latitude, longitude),
+      fetch(url, { signal }),
+      fetchAirQualityAndPollen(latitude, longitude, signal),
     ]);
-    clearTimeout(timer);
 
     if (!response.ok) return null;
     const data = (await response.json()) as OpenMeteoResponse;
 
-    const currentTempC = data.current?.temperature_2m ?? 18;
+    const currentTempC = data.current?.temperature_2m;
+    if (typeof currentTempC !== 'number' || !Number.isFinite(currentTempC)) return null;
     const currentCode = data.current?.weather_code ?? data.daily?.weather_code?.[0] ?? 0;
     const todayMaxC = data.daily?.temperature_2m_max?.[0] ?? currentTempC;
     const dailyMinC = data.daily?.temperature_2m_min?.[0] ?? currentTempC;
@@ -247,8 +231,8 @@ export async function fetchOpenMeteoForecast(
 
     return {
       fetchedAt: new Date().toISOString(),
-      latitude,
-      longitude,
+      latitude: Number(latitude.toFixed(2)),
+      longitude: Number(longitude.toFixed(2)),
       locationLabel,
       currentTempC: Math.round(currentTempC),
       todayMaxC: Math.round(todayMaxC),
@@ -263,7 +247,7 @@ export async function fetchOpenMeteoForecast(
       pollenLevel: aqData.pollenLevel,
       airQualityIndex: aqData.airQualityIndex,
       isSimulated: false,
-      isFallbackLocation,
+      isFallbackLocation: false,
       simulationKind: null,
     };
   } catch {

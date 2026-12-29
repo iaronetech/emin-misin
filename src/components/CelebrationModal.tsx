@@ -1,6 +1,7 @@
 import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { toLocaleUpper } from '../i18n/languages';
 import { useApp } from '../store/AppContext';
 import { cardShadow, FONTS, RADII } from '../theme/tokens';
 import { BrandLogo } from './BrandLogo';
@@ -44,12 +45,12 @@ export function CelebrationModal({
           ]}
         >
           {/* Signal emerald Bento top banner */}
-          <View style={[styles.topBand, { backgroundColor: palette.success }]}>
+          <View style={[styles.topBand, { backgroundColor: palette.successSolid }]}>
             <View style={styles.bandRow}>
               <View style={styles.badge}>
                 <Ionicons name="checkmark-circle" size={14} color="#FFFFFF" />
                 <Text style={styles.badgeText}>
-                  {t.celebration.badge.toUpperCase()}
+                  {toLocaleUpper(t.celebration.badge, state.preferences.language)}
                 </Text>
               </View>
               <BrandLogo size={36} />
@@ -149,7 +150,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: 'rgba(0,0,0,0.14)',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 6,

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -11,7 +12,8 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { getLocalizedScenarioName } from '../domain/logic';
+import { getChecklistItems, getLocalizedScenarioName, hasUnsavedChecks } from '../domain/logic';
+import { checklistCopy } from '../i18n/checklistCopy';
 import { useAppCore } from '../store/AppContext';
 import { FONTS, RADII } from '../theme/tokens';
 import type { ItemIconName } from '../types/models';
@@ -48,13 +50,49 @@ export function ScenarioModal({ visible, onClose }: ScenarioModalProps) {
   const [showAddForm, setShowAddForm] = useState(false);
 
   const lang = state.preferences.language;
+  const copy = checklistCopy[lang];
+  const trimmedName = newName.trim();
+  const addColor = trimmedName ? palette.textOnPrimary : palette.textSecondary;
+
+  const confirmChange = (message: string, action: string, onConfirm: () => void) => {
+    if (Platform.OS === 'web') {
+      if (window.confirm(message)) onConfirm();
+      return;
+    }
+    Alert.alert(action, message, [
+      { text: t.modals.cancel, style: 'cancel' },
+      { text: action, style: 'destructive', onPress: onConfirm },
+    ]);
+  };
+
+  const switchScenario = (change: () => void) => {
+    const proceed = () => {
+      change();
+      onClose();
+    };
+    if (hasUnsavedChecks(state.active)) {
+      confirmChange(copy.discard, copy.switchScenario, proceed);
+    } else {
+      proceed();
+    }
+  };
 
   const handleAdd = () => {
-    if (!newName.trim()) return;
-    addScenario(newName.trim(), selectedIcon);
-    setNewName('');
-    setShowAddForm(false);
-    onClose();
+    if (!trimmedName) return;
+    switchScenario(() => {
+      addScenario(trimmedName, selectedIcon);
+      setNewName('');
+      setShowAddForm(false);
+    });
+  };
+
+  const handleDelete = (scenarioId: string, name: string) => {
+    const routines = state.routines.filter((routine) => routine.scenarioId === scenarioId);
+    const lines = [copy.deleteScenario, name];
+    if (routines.length) {
+      lines.push('', copy.deleteRoutines, ...routines.map((routine) => '• ' + routine.label));
+    }
+    confirmChange(lines.join('\n'), t.modals.delete, () => deleteScenario(scenarioId));
   };
 
   return (
@@ -104,15 +142,15 @@ export function ScenarioModal({ visible, onClose }: ScenarioModalProps) {
           >
             {state.scenarios.map((sc) => {
               const isActive = sc.id === activeScenario.id;
-              const enabledCount = sc.items.filter((i) => i.enabled).length;
+              const enabledCount = getChecklistItems(sc, lang).length;
               const scName = getLocalizedScenarioName(sc, lang);
 
               return (
                 <Pressable
                   key={sc.id}
                   onPress={() => {
-                    selectScenario(sc.id);
-                    onClose();
+                    if (isActive) onClose();
+                    else switchScenario(() => selectScenario(sc.id));
                   }}
                   accessibilityRole="button"
                   accessibilityState={{ selected: isActive }}
@@ -160,7 +198,7 @@ export function ScenarioModal({ visible, onClose }: ScenarioModalProps) {
                       <Pressable
                         onPress={(e) => {
                           e.stopPropagation?.();
-                          deleteScenario(sc.id);
+                          handleDelete(sc.id, scName);
                         }}
                         hitSlop={8}
                         accessibilityRole="button"
@@ -282,21 +320,19 @@ export function ScenarioModal({ visible, onClose }: ScenarioModalProps) {
                 </Pressable>
                 <Pressable
                   onPress={handleAdd}
-                  disabled={!newName.trim()}
+                  disabled={!trimmedName}
                   accessibilityRole="button"
                   style={[
                     styles.addBtn,
                     {
-                      backgroundColor: newName.trim()
+                      backgroundColor: trimmedName
                         ? palette.primary
-                        : palette.borderStrong,
+                        : palette.surfaceMuted,
                     },
                   ]}
                 >
-                  <Ionicons name="add" size={17} color={palette.textOnPrimary} />
-                  <Text
-                    style={[styles.addBtnText, { color: palette.textOnPrimary }]}
-                  >
+                  <Ionicons name="add" size={17} color={addColor} />
+                  <Text style={[styles.addBtnText, { color: addColor }]}>
                     {t.modals.addScenario}
                   </Text>
                 </Pressable>

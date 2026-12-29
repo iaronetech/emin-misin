@@ -7,18 +7,26 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { selectTheme, soundAvailable, unlockPack, type RewardPack } from '../domain/rewardPacks';
+import { themeFor } from '../theme/rewardThemes';
+import type { SaveError } from '../domain/stateWriter';
 import { AppState, Platform, useColorScheme } from 'react-native';
 import {
   applyGeofenceEvents,
   buildGeofenceNotificationCopy,
+  buildCheckEvents,
   buildMissedChecks,
+  getChecklistItems,
   computePeaceStats,
-  evaluateGeofenceExit,
+  decideHomeExit,
+  type PendingGeofenceEvent,
   pruneExpiredPhotoProofs,
   resetActiveDeparture,
   shouldAutoResetForNewDay,
 } from '../domain/logic';
 import { createInitialState, formatLocalDateKey } from '../domain/defaults';
+import { withIntervalStart } from '../domain/notificationPlan';
+import { alertCopy } from '../i18n/alertCopy';
 import {
   formatReminderBadge,
   pickMedicationReminderCopy,
@@ -67,6 +75,7 @@ import {
 import {
   configureNotificationHandler,
   ensureNotificationPermissions,
+  planInactiveReminder,
   sendImmediateLocalNotification,
   syncRoutineNotifications,
 } from '../services/notifications';
@@ -81,21 +90,29 @@ import {
   isLocationCaptureItem,
 } from '../services/parkingLocation';
 import {
+  acknowledgeGeofenceEvents,
+  cleanupSavedPhotos,
+  hasDeviceState,
   loadAppState,
   onGeofenceEvent,
-  saveAppState,
-  takeGeofenceEvents,
+  encodeLocalState,
+  getRestorePoint,
+  openStateWriter,
+  resolvePhotos,
+  stageRestorePoint,
+  STORAGE_KEY,
+  peekGeofenceEvents,
 } from '../services/storage';
 import { fetchOpenMeteoForecast, resolveWeatherLocation } from '../services/weather';
 import {
   subscribeBatteryStatus,
   type DeviceBatteryStatus,
 } from '../services/battery';
+import { privacyCopy } from '../i18n/privacy';
 import { pushWidgetSnapshot } from '../services/widgets';
 import { DARK_PALETTE, LIGHT_PALETTE, type ThemePalette } from '../theme/tokens';
 import type {
   AppPersistedState,
-  CheckEvent,
   ChecklistItem,
   CheckSession,
   ItemCountdownTimer,
@@ -223,7 +240,7 @@ interface AppContextValue {
   triggerTrollNotificationNow: (contextOverride?: TrollContextKind) => Promise<void>;
 
   // Home Radar / Geofencing
-  setHomeLocationCurrent: () => Promise<{ ok: boolean; denied?: boolean }>;
+  setHomeLocationCurrent: () => Promise<{ ok: boolean; denied?: boolean; notificationsDenied?: boolean }>;
   toggleHomeRadar: (
     enabled: boolean
   ) => Promise<{ ok: boolean; denied?: boolean; notificationsDenied?: boolean }>;
@@ -233,6 +250,8 @@ interface AppContextValue {
 
   // Preferences & maintenance
   setThemeMode: (mode: ThemeMode) => void;
+  grantReward: (pack: RewardPack) => void;
+  setThemePack: (pack?: RewardPack) => void;
   setLanguage: (language: Language) => void;
   setTemperatureUnit: (unit: TemperatureUnit) => void;
   setNotificationTone: (tone: NotificationTone) => void;
@@ -241,9 +260,11 @@ interface AppContextValue {
   setItemCheckSoundsEnabled: (enabled: boolean) => void;
   setPhotoRetentionDays: (days: PhotoRetentionDays) => Promise<void>;
   setUserName: (name: string) => void;
-  clearHistory: () => Promise<void>;
-  exportBackupJson: () => string;
-  importBackupJson: (rawJson: string) => BackupParseResult;
+  saveError: SaveError | null;
+  retrySave: () => void;
+  clearHistory: () => Promise<boolean>;
+  exportBackupJson: (includePrivate: boolean) => string;
+  importBackupJson: (rawJson: string | null) => Promise<BackupParseResult>;
 }
 
 export interface BannerContextValue {
@@ -291,6 +312,8 @@ function makeId(prefix: string): string {
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const systemScheme = useColorScheme();
   const [hydrated, setHydrated] = useState(false);
+  const [deviceReady, setDeviceReady] = useState(false);
+  const geofenceBatch = useRef<PendingGeofenceEvent[]>([]);
   const [state, setState] = useState<AppPersistedState>(() => createInitialState('tr'));
   const [inAppBanner, setInAppBanner] = useState<InAppBanner | null>(null);
   const [weatherLoading, setWeatherLoading] = useState(false);
@@ -305,10 +328,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     Math.floor(Math.random() * 1000)
   );
   const [itemHumorBumps, setItemHumorBumps] = useState<Record<string, number>>({});
-  const canPersistRef = useRef(false);
+  const writer = useRef<ReturnType<typeof openStateWriter> | null>(null);
+  const replacingState = useRef(false);
+  const captureGeneration = useRef(0);
+  const parkingRequest = useRef(0);
+  const sweepOnSave = useRef(false);
+  const [saveError, setSaveError] = useState<SaveError | null>(null);
+  const [readAttempt, setReadAttempt] = useState(0);
+  const [retry, setRetry] = useState(0);
+  const retrySave = useCallback(() => {
+    if (!writer.current) {
+      setSaveError(null);
+      setReadAttempt((value) => value + 1);
+    } else {
+      // A failed write must retry the in-memory draft without reloading.
+      setRetry((value) => value + 1);
+    }
+  }, []);
+  const photosPendingRemoval = useRef<string[]>([]);
   const refreshWeatherRef = useRef<(() => Promise<void>) | null>(null);
+  const weatherRequest = useRef<AbortController | null>(null);
+  const requestWeatherPermission = useRef(false);
   const radarEnabledRef = useRef(false);
-  radarEnabledRef.current = state.homeLocation.enabled;
+  useEffect(() => {
+    radarEnabledRef.current = state.homeLocation.enabled;
+  }, [state.homeLocation.enabled]);
+  const previewEntry = useRef<PendingGeofenceEvent | null>(null);
+  const pendingTimer = useRef<ItemCountdownTimer | null>(null);
+  const pendingReminder = useRef<ItemReminderConfig | null>(null);
+  const syncFailed = useRef(false);
   const lastWidgetHashRef = useRef<string>('');
   const trollCycleRef = useRef<Record<string, number>>({});
   const randomTrollContextIdxRef = useRef(0);
@@ -325,9 +373,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let mounted = true;
     (async () => {
       const result = await loadAppState();
+      if (!mounted) return;
+      if (result.status === 'unreadable') {
+        // No known revision yet. Keep editing, autosave and alarm sync paused.
+        setState(result.state);
+        setSaveError('write-failed');
+        return;
+      }
       let loaded = result.state;
-      if (result.status !== 'unreadable') {
-        loaded = applyGeofenceEvents(loaded, await takeGeofenceEvents());
+      if (hasDeviceState(result)) {
+        const batch = await peekGeofenceEvents();
+        if (!mounted) return;
+        geofenceBatch.current = batch;
+        loaded = applyGeofenceEvents(loaded, batch);
       }
       const now = new Date();
       const todayKey = formatLocalDateKey(now);
@@ -358,42 +416,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       );
       if (expiredUris.length > 0) {
         loaded = { ...loaded, sessions: updatedSessions };
-        void deleteProofPhotos(expiredUris);
+        photosPendingRemoval.current.push(...expiredUris);
       }
 
-      if (loaded.weather.snapshot && !isForecastForDay(loaded.weather.snapshot, now)) {
+      if (loaded.weather.snapshot && (
+        !loaded.weather.enabled || loaded.weather.snapshot.isFallbackLocation !== false ||
+        loaded.weather.snapshot.isSimulated || !isForecastForDay(loaded.weather.snapshot, now)
+      )) {
         loaded = { ...loaded, weather: { ...loaded.weather, snapshot: null } };
       }
 
-      if (result.canSweepPhotos) {
-        // Photos dropped by unchecking, switching scenario or a new day.
-        await sweepOrphanProofPhotos([
-          ...loaded.sessions.flatMap((ss) => ss.events.map((e) => e.photoUri ?? '')),
-          ...Object.values(loaded.active.entries).map((e) => e.photoUri ?? ''),
-        ]);
-      }
-
-      canPersistRef.current = result.status !== 'unreadable';
-      if (mounted && (result.status === 'unreadable' || result.status === 'recovered')) {
+      sweepOnSave.current = result.canSweepPhotos;
+      writer.current = openStateWriter(result.revision ?? null);
+      if (result.status === 'recovered') {
         const tr = TRANSLATIONS[loaded.preferences.language].home;
         setInAppBanner({
           id: makeId('banner'),
           title: tr.storageErrorTitle,
-          body: result.status === 'recovered' ? tr.storageRecovered : tr.storageUnreadable,
+          body: tr.storageRecovered,
           kind: 'remind',
         });
       }
 
-      if (mounted) {
-        setState(loaded);
-        setHydrated(true);
-      }
+      setState(loaded);
+      setDeviceReady(hasDeviceState(result));
+      setHydrated(true);
     })();
 
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [readAttempt]);
 
   const disableHomeRadar = useCallback(() => {
     setState((prev) => ({
@@ -413,8 +466,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     const mergeEvents = () => {
-      void takeGeofenceEvents().then((events) => {
-        if (events.length > 0) setState((prev) => applyGeofenceEvents(prev, events));
+      if (!deviceReady || replacingState.current) return;
+      void peekGeofenceEvents().then((events) => {
+        if (replacingState.current || !events.length) return;
+        geofenceBatch.current = events;
+        setState((prev) => applyGeofenceEvents(prev, events));
       });
     };
     const tick = () => {
@@ -466,20 +522,53 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       clearInterval(weatherTimer);
       unsubscribe();
     };
-  }, [hydrated, disableHomeRadar]);
+  }, [hydrated, disableHomeRadar, deviceReady]);
 
-  // Persist every state change after hydration
+  // A failed write leaves the in-memory draft intact. Retry always saves the latest
+  // draft. Never delete its old proof files until the replacement is durable.
   useEffect(() => {
-    if (!hydrated || !canPersistRef.current) return;
-    void saveAppState(state);
-  }, [state, hydrated]);
+    const storage = writer.current;
+    if (!hydrated || !storage || replacingState.current) return;
+    const pending = photosPendingRemoval.current.slice();
+    const batch = geofenceBatch.current;
+    let current = true;
+    void storage.save(encodeLocalState(state)).then((error) => {
+      if (!current) return;
+      setSaveError(error);
+      if (!error) {
+        setDeviceReady(true);
+        if (batch.length) {
+          void acknowledgeGeofenceEvents(batch, state.homeLocation);
+          if (geofenceBatch.current === batch) geofenceBatch.current = [];
+        }
+      }
+      if (!error && (sweepOnSave.current || pending.length)) {
+        void cleanupSavedPhotos(state, pending, sweepOnSave.current);
+        sweepOnSave.current = false;
+        photosPendingRemoval.current.splice(0, pending.length);
+      }
+    });
+    return () => { current = false; };
+  }, [state, hydrated, retry]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onChange = (event: StorageEvent) => {
+      if ((event.key === STORAGE_KEY || event.key === null) &&
+        writer.current?.changed(event.newValue)) setSaveError('conflict');
+    };
+    window.addEventListener('storage', onChange);
+    return () => window.removeEventListener('storage', onChange);
+  }, []);
 
   // Sync scheduled routine & smart troll notifications whenever inputs change
   useEffect(() => {
-    if (!hydrated) return;
+    // A fallback shown after a failed read cannot authorize clearing OS alarms.
+    if (!hydrated || !deviceReady) return;
     let cancelled = false;
     void syncRoutineNotifications(
       state.routines,
+      state.scenarios,
       state.preferences.language,
       state.preferences.notificationTone,
       state.trollReminders,
@@ -492,8 +581,45 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       state.itemReminders ?? {},
       state.itemCountdowns ?? {},
       state.preferences.temperatureUnit ?? 'C'
-    ).then((nextIso) => {
+    ).then(({ nextIso, scheduledTimers, failed }) => {
       if (cancelled) return;
+      const timer = pendingTimer.current;
+      const reminder = pendingReminder.current;
+      const savingReminder = reminder && state.itemReminders?.[reminder.itemId] === reminder;
+      if (savingReminder) pendingReminder.current = null;
+      const lang = state.preferences.language;
+      if (timer && state.itemCountdowns?.[timer.itemId] === timer) {
+        pendingTimer.current = null;
+        const confirmed = scheduledTimers.has(timer.itemId);
+        const banners = getExtraLocaleCopy(lang).banners;
+        if (confirmed) triggerSuccessHaptic();
+        setInAppBanner({
+          id: makeId('timer_start'),
+          title: banners.timerStartedTitle(timer.durationMinutes),
+          body: confirmed ? banners.timerStartedBody(timer.label) : alertCopy[lang].foreground,
+          kind: confirmed ? 'reassure' : 'remind',
+        });
+      } else if (failed && (savingReminder || !syncFailed.current)) {
+        setInAppBanner({
+          id: makeId('notification_error'),
+          title: t.staySafe.routinesTitle,
+          body: alertCopy[lang].syncFailed,
+          kind: 'remind',
+        });
+      } else if (savingReminder) {
+        const badge = formatReminderBadge(reminder, lang);
+        if (badge) {
+          const { banners } = getExtraLocaleCopy(lang);
+          triggerSuccessHaptic();
+          setInAppBanner({
+            id: makeId('med_saved'),
+            title: banners.medSavedTitle,
+            body: banners.medSavedBody(badge),
+            kind: 'reassure',
+          });
+        }
+      }
+      syncFailed.current = failed;
       setState((prev) =>
         prev.trollReminders.lastScheduledFor === nextIso
           ? prev
@@ -511,21 +637,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [
     hydrated,
+    deviceReady,
     state.routines,
+    state.scenarios,
     state.itemReminders,
     state.itemCountdowns,
     state.preferences.language,
     state.preferences.temperatureUnit,
     state.preferences.notificationTone,
     state.preferences.notificationSound,
-    state.trollReminders.enabled,
-    state.trollReminders.triggerHour,
-    state.trollReminders.triggerMinute,
-    state.sessions.length,
+    state.trollReminders,
+    state.sessions,
     state.weather.enabled,
-    state.weather.snapshot?.fetchedAt,
-    state.weather.snapshot?.simulationKind,
-    state.weather.snapshot?.isFallbackLocation,
+    state.weather.snapshot,
+    t.staySafe.routinesTitle,
   ]);
 
   // Foreground watcher for active countdown timers (shows instant in-app banner when time expires)
@@ -574,10 +699,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const palette = useMemo<ThemePalette>(() => {
     const mode = state.preferences.themeMode;
-    if (mode === 'dark') return DARK_PALETTE;
-    if (mode === 'light') return LIGHT_PALETTE;
-    return systemScheme === 'dark' ? DARK_PALETTE : LIGHT_PALETTE;
-  }, [state.preferences.themeMode, systemScheme]);
+    const dark = mode === 'dark' || (mode === 'system' && systemScheme === 'dark');
+    return themeFor(dark ? DARK_PALETTE : LIGHT_PALETTE, state.preferences.themePack);
+  }, [state.preferences.themeMode, state.preferences.themePack, systemScheme]);
 
   const activeScenario = useMemo<Scenario>(() => {
     return (
@@ -593,9 +717,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
   }, [state.active.completedSessionId, state.sessions]);
 
+  const statsDay = formatLocalDateKey();
   const stats = useMemo<PeaceStats>(
-    () => computePeaceStats(state.sessions),
-    [state.sessions]
+    () => computePeaceStats(state.sessions, new Date(statsDay + 'T12:00:00')),
+    [state.sessions, statsDay]
   );
 
   // Live device battery listener + 1-minute smart clock tick
@@ -709,7 +834,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Push live snapshot to native widgets whenever relevant content changes
   useEffect(() => {
-    if (!hydrated || !state.widget.enabled) return;
+    if (!deviceReady || !state.widget.enabled) return;
     const contentKey = JSON.stringify({
       status: widgetSnapshot.status,
       scenarioName: widgetSnapshot.scenarioName,
@@ -721,77 +846,92 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       darkTheme: widgetSnapshot.darkTheme,
     });
     if (lastWidgetHashRef.current === contentKey) return;
-    lastWidgetHashRef.current = contentKey;
-
-    const result = pushWidgetSnapshot(widgetSnapshot);
-    setState((prev) => ({
-      ...prev,
-      widget: {
-        ...prev.widget,
-        lastSyncedAt: result.syncedAt,
-      },
-    }));
-  }, [hydrated, state.widget.enabled, widgetSnapshot]);
+    // Coalesce rapid taps. An unavailable bridge is a preview, not a successful sync.
+    const send = (retry: boolean) => {
+      const result = pushWidgetSnapshot(widgetSnapshot);
+      if (result.synced) {
+        lastWidgetHashRef.current = contentKey;
+        setState((prev) => ({
+          ...prev,
+          widget: { ...prev.widget, lastSyncedAt: result.syncedAt },
+        }));
+      } else if (result.nativeSupported && retry) {
+        timer = setTimeout(() => send(false), 2000);
+      }
+    };
+    let timer = setTimeout(() => send(true), 150);
+    return () => clearTimeout(timer);
+  }, [deviceReady, state.widget.enabled, widgetSnapshot]);
 
   const refreshWeather = useCallback(
     async (force = false) => {
-      if (!force && isWeatherCacheFresh(state.weather.snapshot)) {
-        return;
-      }
-      if (!force && state.weather.snapshot?.isSimulated) {
-        return;
-      }
+      if (!state.weather.enabled) return;
+      if (!force && (weatherRequest.current || isWeatherCacheFresh(state.weather.snapshot)
+          || state.weather.snapshot?.isSimulated)) return;
 
+      weatherRequest.current?.abort();
+      const controller = new AbortController();
+      weatherRequest.current = controller;
       setWeatherLoading(true);
+      const timeout = setTimeout(() => {
+        controller.abort();
+        if (weatherRequest.current === controller) {
+          weatherRequest.current = null;
+          setWeatherLoading(false);
+        }
+      }, 15000);
       try {
-        const place = await resolveWeatherLocation(state.preferences.language, {
-          latitude: state.homeLocation.latitude,
-          longitude: state.homeLocation.longitude,
-        });
-        const forecast = await fetchOpenMeteoForecast(
-          place.latitude,
-          place.longitude,
-          place.label,
-          place.isFallback
+        const place = await resolveWeatherLocation(
+          state.preferences.language,
+          { latitude: state.homeLocation.latitude, longitude: state.homeLocation.longitude },
+          force
         );
-        if (forecast) {
-          setState((prev) => ({
-            ...prev,
-            weather: {
-              ...prev.weather,
-              snapshot: forecast,
-            },
-          }));
+        if (!place || controller.signal.aborted) return;
+        const forecast = await fetchOpenMeteoForecast(
+          place.latitude, place.longitude, place.label, controller.signal
+        );
+        if (forecast && !controller.signal.aborted) {
+          setState((prev) => prev.weather.enabled
+            ? { ...prev, weather: { ...prev.weather, snapshot: forecast } }
+            : prev);
         }
       } finally {
-        setWeatherLoading(false);
+        clearTimeout(timeout);
+        if (weatherRequest.current === controller) {
+          weatherRequest.current = null;
+          setWeatherLoading(false);
+        }
       }
     },
-    [
-      state.weather.snapshot,
-      state.homeLocation.latitude,
-      state.homeLocation.longitude,
-      state.preferences.language,
-    ]
+    [state.weather.enabled, state.weather.snapshot, state.homeLocation.latitude,
+      state.homeLocation.longitude, state.preferences.language]
   );
 
-  refreshWeatherRef.current = async () => {
-    if (state.weather.enabled) await refreshWeather(false);
-  };
-
-  // Auto-fetch live Open-Meteo weather once hydrated
+  // Auto-refresh may read existing permission. Only a user gesture may request it.
   useEffect(() => {
     if (!hydrated || !state.weather.enabled) return;
-    if (!state.weather.snapshot) {
-      void refreshWeather(false);
-    }
-  }, [hydrated, state.weather.enabled, state.weather.snapshot, refreshWeather]);
+    refreshWeatherRef.current = refreshWeather;
+    const timer = setTimeout(() => {
+      const ask = requestWeatherPermission.current;
+      requestWeatherPermission.current = false;
+      void refreshWeather(ask);
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+      refreshWeatherRef.current = null;
+      weatherRequest.current?.abort();
+      weatherRequest.current = null;
+    };
+  }, [hydrated, state.weather.enabled, refreshWeather]);
 
   const setWeatherEnabled = useCallback((enabled: boolean) => {
     triggerSelectionHaptic();
+    requestWeatherPermission.current = enabled;
+    weatherRequest.current?.abort();
+    setWeatherLoading(false);
     setState((prev) => ({
       ...prev,
-      weather: { ...prev.weather, enabled },
+      weather: { ...prev.weather, enabled, snapshot: null },
     }));
   }, []);
 
@@ -942,22 +1082,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const syncWidgetNow = useCallback(() => {
-    triggerSuccessHaptic();
-    const res = pushWidgetSnapshot(widgetSnapshot);
-    setState((prev) => ({
-      ...prev,
-      widget: {
-        ...prev.widget,
-        lastSyncedAt: res.syncedAt,
-      },
-    }));
+    const result = pushWidgetSnapshot(widgetSnapshot);
+    if (result.synced) {
+      triggerSuccessHaptic();
+      setState((prev) => ({
+        ...prev,
+        widget: { ...prev.widget, lastSyncedAt: result.syncedAt },
+      }));
+    }
+    const copy = privacyCopy[state.preferences.language];
     setInAppBanner({
       id: makeId('banner'),
-      title: t.widget.syncedBannerTitle,
-      body: t.widget.syncedBannerBody,
-      kind: 'reassure',
+      title: t.widget.cardTitle,
+      body: result.synced ? copy.widgetSent : copy.widgetError,
+      kind: result.synced ? 'reassure' : 'remind',
     });
-  }, [widgetSnapshot, t.widget.syncedBannerTitle, t.widget.syncedBannerBody]);
+  }, [widgetSnapshot, state.preferences.language, t.widget.cardTitle]);
 
   const dismissBanner = useCallback(() => setInAppBanner(null), []);
 
@@ -1085,16 +1225,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     triggerSelectionHaptic();
     setHumorSeed((prev) => prev + 1);
     setState((prev) => {
-      if (prev.active.scenarioId === scenarioId) return prev;
+      if (
+        prev.active.scenarioId === scenarioId ||
+        !prev.scenarios.some((s) => s.id === scenarioId)
+      ) return prev;
       return {
         ...prev,
-        active: {
-          scenarioId,
-          entries: {},
-          completedSessionId: null,
-          completedAt: null,
-          lastActiveDate: formatLocalDateKey(),
-        },
+        active: resetActiveDeparture(prev.active, scenarioId),
       };
     });
   }, []);
@@ -1146,6 +1283,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return {
         ...prev,
         scenarios: remaining,
+        routines: prev.routines.filter((routine) => routine.scenarioId !== scenarioId),
         active:
           prev.active.scenarioId === scenarioId
             ? resetActiveDeparture(prev.active, nextActiveId)
@@ -1156,6 +1294,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const captureLocationForItem = useCallback(
     async (itemId: string) => {
+      const generation = captureGeneration.current;
+      const request = ++parkingRequest.current;
       setState((prev) => {
         const existing = prev.active.entries[itemId];
         if (!existing) return prev;
@@ -1175,15 +1315,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
 
       const res = await captureParkingLocation();
+      if (generation !== captureGeneration.current || request !== parkingRequest.current) return;
       const lang = state.preferences.language;
 
       if (res.ok && res.location) {
         const savedLoc = res.location;
         setState((prev) => {
           const existing = prev.active.entries[itemId];
-          if (!existing) {
-            return { ...prev, lastParkedLocation: savedLoc };
-          }
+          if (!existing) return prev;
           return {
             ...prev,
             lastParkedLocation: savedLoc,
@@ -1362,7 +1501,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const attachPhotoProof = useCallback(async (itemId: string, sourceUri: string) => {
+    const generation = captureGeneration.current;
     const savedUri = await persistProofPhoto(sourceUri, itemId);
+    if (generation !== captureGeneration.current) {
+      await deleteProofPhotos([savedUri]);
+      return;
+    }
     triggerCheckHaptic(true);
     setState((prev) => {
       const existing = prev.active.entries[itemId];
@@ -1389,6 +1533,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (itemId: string) => {
       const uri = state.active.entries[itemId]?.photoUri;
       if (!uri) return;
+      photosPendingRemoval.current.push(uri);
       setState((prev) => {
         const existing = prev.active.entries[itemId];
         if (!existing) return prev;
@@ -1398,7 +1543,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           active: { ...prev.active, entries: { ...prev.active.entries, [itemId]: rest } },
         };
       });
-      await deleteProofPhotos([uri]);
     },
     [state.active.entries]
   );
@@ -1523,28 +1667,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const completeDeparture = useCallback((): CheckSession | null => {
     const nowIso = new Date().toISOString();
-    const items = [
+    const items = getChecklistItems(activeScenario, state.preferences.language, [
       ...weatherItems,
       ...smartAlertItems,
-      ...activeScenario.items.filter((it) => it.enabled),
-    ];
+    ]);
     const entries = state.active.entries;
-
-    const events: CheckEvent[] = items
-      .filter((it) => Boolean(entries[it.id]))
-      .map((it) => ({
-        id: makeId('ev'),
-        itemId: it.id,
-        title: it.title,
-        titleEn: it.titleEn,
-        pastLabel: it.pastLabel,
-        pastLabelEn: it.pastLabelEn,
-        icon: it.icon,
-        isCritical: it.isCritical,
-        checkedAt: entries[it.id].checkedAt,
-        photoUri: entries[it.id].photoUri,
-        location: entries[it.id].location,
-      }));
+    const events = buildCheckEvents(items, entries, () => makeId('ev'));
     if (events.length === 0) return null;
 
     const session: CheckSession = {
@@ -1569,7 +1697,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }));
     triggerSuccessHaptic();
     return session;
-  }, [weatherItems, smartAlertItems, activeScenario, state.active.entries]);
+  }, [weatherItems, smartAlertItems, activeScenario, state.active.entries, state.preferences.language]);
 
   const startNewDeparture = useCallback(() => {
     triggerSelectionHaptic();
@@ -1582,7 +1710,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const addRoutine = useCallback(
     async (routine: Omit<RoutineReminder, 'id' | 'enabled'>): Promise<boolean> => {
-      const granted = await ensureNotificationPermissions();
+      const granted = await ensureNotificationPermissions(state.preferences.notificationSound);
       if (!granted) return false;
 
       const created: RoutineReminder = {
@@ -1596,7 +1724,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }));
       return true;
     },
-    []
+    [state.preferences.notificationSound]
   );
 
   const toggleRoutine = useCallback(
@@ -1605,7 +1733,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!target) return false;
       const nextEnabled = !target.enabled;
       if (nextEnabled) {
-        const granted = await ensureNotificationPermissions();
+        const granted = await ensureNotificationPermissions(state.preferences.notificationSound);
         if (!granted) return false;
       }
       triggerSelectionHaptic();
@@ -1617,7 +1745,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }));
       return true;
     },
-    [state.routines]
+    [state.routines, state.preferences.notificationSound]
   );
 
   const deleteRoutine = useCallback((routineId: string) => {
@@ -1631,33 +1759,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (config: ItemReminderConfig): Promise<boolean> => {
       if (config.enabled) {
         const granted = await ensureNotificationPermissions(
-          state.preferences.notificationSound
+          state.preferences.notificationSound === 'silent' ? 'silent' : 'pill-shake'
         );
         if (!granted) return false;
       }
-      triggerSuccessHaptic();
+      const reminder = withIntervalStart(config, state.itemReminders?.[config.itemId]);
+      pendingReminder.current = config.enabled ? reminder : null;
       setState((prev) => ({
         ...prev,
         itemReminders: {
           ...(prev.itemReminders ?? {}),
-          [config.itemId]: config,
+          [config.itemId]: reminder,
         },
       }));
 
-      const lang = state.preferences.language;
-      const badge = formatReminderBadge(config, lang);
-      if (config.enabled && badge) {
-        const banners = getExtraLocaleCopy(lang).banners;
-        setInAppBanner({
-          id: makeId('med_saved'),
-          title: banners.medSavedTitle,
-          body: banners.medSavedBody(badge),
-          kind: 'reassure',
-        });
-      }
       return true;
     },
-    [state.preferences.language, state.preferences.notificationSound]
+    [state.preferences.notificationSound, state.itemReminders]
   );
 
   const triggerItemReminderPreview = useCallback(
@@ -1698,8 +1816,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       label: string
     ): Promise<boolean> => {
       const mins = Math.max(1, Math.min(720, Math.round(durationMinutes)));
-      await ensureNotificationPermissions(state.preferences.notificationSound);
-      triggerSuccessHaptic();
+      const granted = await ensureNotificationPermissions(
+        state.preferences.notificationSound === 'silent' ? 'silent' : 'timer-ding'
+      );
 
       const endsAt = new Date(Date.now() + mins * 60 * 1000).toISOString();
       const timer: ItemCountdownTimer = {
@@ -1708,6 +1827,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         durationMinutes: mins,
         endsAt,
       };
+      pendingTimer.current = timer;
       setState((prev) => ({
         ...prev,
         itemCountdowns: {
@@ -1716,20 +1836,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         },
       }));
 
-      const lang = state.preferences.language;
-      const banners = getExtraLocaleCopy(lang).banners;
-      setInAppBanner({
-        id: makeId('timer_start'),
-        title: banners.timerStartedTitle(mins),
-        body: banners.timerStartedBody(label),
-        kind: 'reassure',
-      });
-      return true;
+      // Only the reconciliation effect above can confirm an OS alarm.
+      return granted;
     },
-    [state.preferences.language, state.preferences.notificationSound]
+    [state.preferences.notificationSound]
   );
 
   const cancelItemCountdown = useCallback((itemId: string) => {
+    if (pendingTimer.current?.itemId === itemId) pendingTimer.current = null;
     triggerSelectionHaptic();
     setState((prev) => {
       const next = { ...(prev.itemCountdowns ?? {}) };
@@ -1771,7 +1885,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setTrollRemindersEnabled = useCallback(
     async (enabled: boolean): Promise<boolean> => {
       if (enabled) {
-        const granted = await ensureNotificationPermissions();
+        const { sound } = planInactiveReminder(
+          state.trollReminders, state.sessions,
+          state.weather.enabled ? state.weather.snapshot : null,
+          state.preferences.notificationSound
+        );
+        const granted = await ensureNotificationPermissions(sound);
         if (!granted) return false;
       }
       triggerSelectionHaptic();
@@ -1784,7 +1903,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }));
       return true;
     },
-    []
+    [state.trollReminders, state.sessions, state.weather.enabled, state.weather.snapshot, state.preferences.notificationSound]
   );
 
   const setTrollReminderTime = useCallback((hour: number, minute: number) => {
@@ -1868,17 +1987,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     const lat = result.latitude;
     const lng = result.longitude;
-    const homeLabel =
-      state.homeLocation.label ||
-      getExtraLocaleCopy(state.preferences.language).myHomeLabel;
 
-    const { started, backgroundGranted } = await startHomeGeofencing(
-      lat,
-      lng,
-      state.homeLocation.radiusMeters
-    );
+    // On web only weather can use the saved coordinates.
+    const web = Platform.OS === 'web';
+    const notificationsGranted = !web && await ensureNotificationPermissions(state.preferences.notificationSound);
+    const { started, backgroundGranted } = notificationsGranted
+      ? await startHomeGeofencing(lat, lng, state.homeLocation.radiusMeters, 'request')
+      : { started: false, backgroundGranted: true };
     setState((prev) => ({
       ...prev,
+      weather: { ...prev.weather, snapshot: null },
       homeLocation: {
         ...prev.homeLocation,
         latitude: lat,
@@ -1887,24 +2005,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       },
     }));
     if (started) triggerSuccessHaptic();
-
-    // Immediately fetch fresh Open-Meteo weather for the newly saved home location
-    void fetchOpenMeteoForecast(lat, lng, homeLabel).then((forecast) => {
-      if (!forecast) return;
-      setState((prev) => ({
-        ...prev,
-        weather: {
-          ...prev.weather,
-          snapshot: forecast,
-        },
-      }));
-    });
-
-    return { ok: started, denied: !started && !backgroundGranted };
+    return {
+      ok: web || started,
+      denied: !started && !backgroundGranted,
+      notificationsDenied: !web && !notificationsGranted,
+    };
   }, [
     state.homeLocation.radiusMeters,
-    state.homeLocation.label,
-    state.preferences.language,
+    state.preferences.notificationSound,
   ]);
 
   const toggleHomeRadar = useCallback(
@@ -1922,9 +2030,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           lng = captured.longitude;
         }
 
-        const notificationsGranted = await ensureNotificationPermissions();
+        const notificationsGranted = await ensureNotificationPermissions(state.preferences.notificationSound);
         const { started, backgroundGranted } = notificationsGranted
-          ? await startHomeGeofencing(lat, lng, state.homeLocation.radiusMeters)
+          ? await startHomeGeofencing(lat, lng, state.homeLocation.radiusMeters, 'request')
           : { started: false, backgroundGranted: true };
 
         setState((prev) => ({
@@ -1943,14 +2051,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
-      await stopHomeGeofencing();
+      if (!await stopHomeGeofencing()) return { ok: false };
       setState((prev) => ({
         ...prev,
         homeLocation: { ...prev.homeLocation, enabled: false },
       }));
       return { ok: true };
     },
-    [state.homeLocation.latitude, state.homeLocation.longitude, state.homeLocation.radiusMeters]
+    [state.homeLocation.latitude, state.homeLocation.longitude, state.homeLocation.radiusMeters, state.preferences.notificationSound]
   );
 
   const setHomeRadius = useCallback(
@@ -1971,48 +2079,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const simulateGeofenceExit = useCallback(async () => {
     const now = new Date();
-    const decision = evaluateGeofenceExit(state.sessions, now);
+    const decision = decideHomeExit(state, now, previewEntry.current ? [previewEntry.current] : []);
     const copy = buildGeofenceNotificationCopy(
       decision,
       state.preferences.language,
       state.preferences.notificationTone
     );
 
-    await sendImmediateLocalNotification(
-      copy.title,
-      copy.body,
-      state.preferences.notificationSound
-    );
-    if (Platform.OS === 'web') {
-      void playNotificationSound(state.preferences.notificationSound);
-    }
+    void playNotificationSound(state.preferences.notificationSound);
     triggerCheckHaptic(true);
 
     setInAppBanner({
       id: makeId('banner'),
-      title: copy.title,
+      title: alertCopy[state.preferences.language].preview + ' · ' + copy.title,
       body: copy.body,
       kind: decision.kind === 'reassure' ? 'reassure' : 'remind',
     });
 
-    setState((prev) => ({
-      ...prev,
-      homeLocation: {
-        ...prev.homeLocation,
-        lastEvent: {
-          type: 'exit',
-          at: now.toISOString(),
-          outcome: decision.kind === 'reassure' ? 'reassured' : 'reminded',
-        },
-      },
-    }));
-  }, [
-    state.sessions,
-    state.preferences.language,
-    state.preferences.temperatureUnit,
-    state.preferences.notificationTone,
-    state.preferences.notificationSound,
-  ]);
+  }, [state]);
 
   const simulateGeofenceEnter = useCallback(() => {
     const now = new Date();
@@ -2021,26 +2105,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       void playNotificationSound('door-knock');
     }
     const banners = getExtraLocaleCopy(state.preferences.language).banners;
+    // Use the real merge rule on a preview only. Never clear real checks in a simulation.
+    previewEntry.current = {
+      type: 'enter', at: now.toISOString(), outcome: 'reset',
+      radarGeneration: state.homeLocation.radarGeneration,
+    };
+    const preview = applyGeofenceEvents(state, [previewEntry.current]);
     setInAppBanner({
       id: makeId('banner'),
-      title: banners.welcomeHomeTitle,
-      body: banners.welcomeHomeBody,
+      title: alertCopy[state.preferences.language].preview + ' · ' + banners.welcomeHomeTitle,
+      body: t.history.checksCount(Object.keys(preview.active.entries).length),
       kind: 'info',
     });
+  }, [state, t.history]);
 
-    setState((prev) => ({
-      ...prev,
-      active: resetActiveDeparture(prev.active, prev.active.scenarioId, now),
-      homeLocation: {
-        ...prev.homeLocation,
-        lastEvent: {
-          type: 'enter',
-          at: now.toISOString(),
-          outcome: 'reset',
-        },
-      },
-    }));
-  }, [state.preferences.language, state.preferences.notificationSound]);
+  const grantReward = useCallback((pack: RewardPack) => {
+    setState((prev) => {
+      const preferences = unlockPack(prev.preferences, pack);
+      return preferences === prev.preferences ? prev : { ...prev, preferences };
+    });
+  }, []);
+
+  const setThemePack = useCallback((pack?: RewardPack) => {
+    triggerSelectionHaptic();
+    setState((prev) => ({ ...prev, preferences: selectTheme(prev.preferences, pack) }));
+  }, []);
 
   const setThemeMode = useCallback((themeMode: ThemeMode) => {
     triggerSelectionHaptic();
@@ -2082,13 +2171,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setNotificationSound = useCallback((notificationSound: NotificationSoundId) => {
+    if (!soundAvailable(state.preferences, notificationSound)) return;
     triggerSelectionHaptic();
     setState((prev) => ({
       ...prev,
       preferences: { ...prev.preferences, notificationSound },
     }));
     void playNotificationSound(notificationSound);
-  }, []);
+  }, [state.preferences]);
 
   const previewNotificationSound = useCallback(async (sound: NotificationSoundId) => {
     triggerSelectionHaptic();
@@ -2106,13 +2196,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setPhotoRetentionDays = useCallback(
     async (days: PhotoRetentionDays) => {
       triggerSelectionHaptic();
+      sweepOnSave.current = true;
       const { expiredUris } = pruneExpiredPhotoProofs(state.sessions, days);
+      photosPendingRemoval.current.push(...expiredUris);
       setState((prev) => ({
         ...prev,
         preferences: { ...prev.preferences, photoRetentionDays: days },
         sessions: pruneExpiredPhotoProofs(prev.sessions, days).updatedSessions,
       }));
-      await deleteProofPhotos(expiredUris);
     },
     [state.sessions]
   );
@@ -2125,37 +2216,94 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const clearHistory = useCallback(async () => {
-    const allUris: string[] = [];
-    for (const s of state.sessions) {
-      for (const e of s.events) {
-        if (e.photoUri) allUris.push(e.photoUri);
-      }
+    const storage = writer.current;
+    if (!storage || replacingState.current) return false;
+    replacingState.current = true;
+    captureGeneration.current += 1;
+    try {
+      const cleared: AppPersistedState = {
+        ...state,
+        sessions: [],
+        lastParkedLocation: null,
+        active: resetActiveDeparture(state.active, state.active.scenarioId),
+      };
+      const error = await storage.save(encodeLocalState(cleared), () => stageRestorePoint(null));
+      setSaveError(error);
+      if (error) return false;
+      setState(cleared);
+      photosPendingRemoval.current = [];
+      await sweepOrphanProofPhotos([], true);
+      return true;
+    } finally {
+      replacingState.current = false;
     }
-    for (const entry of Object.values(state.active.entries)) {
-      if (entry.photoUri) allUris.push(entry.photoUri);
-    }
-    await deleteProofPhotos(allUris);
+  }, [state]);
 
-    setState((prev) => ({
-      ...prev,
-      sessions: [],
-      active: resetActiveDeparture(prev.active, prev.active.scenarioId),
-    }));
-  }, [state.sessions, state.active.entries]);
-
-  const exportBackupJson = useCallback(() => serializeAppBackup(state), [state]);
+  const exportBackupJson = useCallback(
+    (includePrivate: boolean) => serializeAppBackup(state, new Date(), includePrivate),
+    [state]
+  );
 
   const importBackupJson = useCallback(
-    (rawJson: string): BackupParseResult => {
-      const fallback = createInitialState(state.preferences.language);
-      const parsed = parseAppBackup(rawJson, fallback);
-      if (parsed.ok && parsed.state) {
+    async (rawJson: string | null): Promise<BackupParseResult> => {
+      const storage = writer.current;
+      const failure: BackupParseResult = { ok: false, errorCode: 'restore-failed' };
+      if (!storage || replacingState.current) return failure;
+      replacingState.current = true;
+      let stopped = false;
+      try {
+        const undo = rawJson === null;
+        const raw = rawJson ?? await getRestorePoint();
+        if (!raw) return failure;
+        const parsed = parseAppBackup(
+          raw, createInitialState(state.preferences.language), undo ? 'local-rollback' : 'external',
+          state.preferences.unlockedPacks, state.preferences.rewardProgress,
+          state.preferences.photoRetentionDays
+        );
+        if (!parsed.ok || !parsed.state) return parsed;
+        const next = parsed.state;
+        // Commit the new queue identity atomically with the restored state.
+        // A late callback from the previous fence cannot reset restored checks.
+        next.homeLocation.radarGeneration = makeId('radar');
+        if (shouldAutoResetForNewDay(next.active)) {
+          next.active = resetActiveDeparture(next.active, next.active.scenarioId);
+        }
+        if (undo) await resolvePhotos(next);
+        const error = await storage.save(encodeLocalState(next), async () => {
+          stopped = await stopHomeGeofencing();
+          if (!stopped) throw new Error('Unable to stop home radar');
+          return stageRestorePoint(state);
+        });
+        if (error) {
+          if (error === 'conflict') setSaveError(error);
+          const home = state.homeLocation;
+          if (stopped && home.enabled && home.latitude != null && home.longitude != null) {
+            const result = await startHomeGeofencing(home.latitude, home.longitude, home.radiusMeters);
+            if (!result.started) disableHomeRadar();
+          }
+          return failure;
+        }
+        weatherRequest.current?.abort();
+        weatherRequest.current = null;
+        setWeatherLoading(false);
+        lastWidgetHashRef.current = '';
+        captureGeneration.current += 1;
+        sweepOnSave.current = true;
+        geofenceBatch.current = [];
+        void peekGeofenceEvents().then((batch) => acknowledgeGeofenceEvents(batch, next.homeLocation));
+        photosPendingRemoval.current = parsed.expiredPhotoUris ?? [];
+        setSaveError(null);
+        setDeviceReady(true);
+        setState(next);
         triggerSuccessHaptic();
-        setState(parsed.state);
+        return parsed;
+      } catch {
+        return failure;
+      } finally {
+        replacingState.current = false;
       }
-      return parsed;
     },
-    [state.preferences.language]
+    [state, disableHomeRadar]
   );
 
   const bannerValue = useMemo<BannerContextValue>(
@@ -2253,6 +2401,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       simulateGeofenceExit,
       simulateGeofenceEnter,
       setThemeMode,
+      grantReward,
+      setThemePack,
       setLanguage,
       setTemperatureUnit,
       setNotificationTone,
@@ -2261,6 +2411,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setItemCheckSoundsEnabled,
       setPhotoRetentionDays,
       setUserName,
+      saveError,
+      retrySave,
       clearHistory,
       exportBackupJson,
       importBackupJson,
@@ -2319,6 +2471,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       simulateGeofenceExit,
       simulateGeofenceEnter,
       setThemeMode,
+      grantReward,
+      setThemePack,
       setLanguage,
       setTemperatureUnit,
       setNotificationTone,
@@ -2327,6 +2481,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setItemCheckSoundsEnabled,
       setPhotoRetentionDays,
       setUserName,
+      saveError,
+      retrySave,
       clearHistory,
       exportBackupJson,
       importBackupJson,

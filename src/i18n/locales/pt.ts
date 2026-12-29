@@ -3,7 +3,7 @@ import type { LocalePack } from '../localeCatalogTypes.ts';
 export const PT_LOCALE_PACK: LocalePack = {
   ui: {
     appName: 'Tem certeza?',
-    appTagline: 'Seu alívio diário contra a neura',
+    appTagline: 'Confira antes de sair',
     tabs: {
       home: 'Início',
       history: 'Histórico',
@@ -196,7 +196,7 @@ export const PT_LOCALE_PACK: LocalePack = {
       retentionNever: 'Para sempre',
       localOnlyBadge: '100% Salvo no Aparelho',
       localOnlyDesc:
-        'Seu histórico, endereço de casa e fotos nunca saem do celular. Sem anúncios, sem cadastro.',
+        'Os registros e as fotos ficam neste dispositivo. Você escolhe com quem compartilhar o backup.',
       nameLabel: 'Seu nome',
       namePlaceholder: 'Digite seu nome (opcional)',
       saveName: 'Salvar',
@@ -2209,6 +2209,66 @@ export const PT_LOCALE_PACK: LocalePack = {
       label: 'Sino Suave',
       shortLabel: 'Suave',
       desc: 'Acorde calmo e acolhedor',
+    },
+    lagoon: {
+      label: 'Lagoa',
+      shortLabel: 'Lagoa',
+      desc: 'O som suave de uma gota caindo na água',
+    },
+    sunset: {
+      label: 'Pôr do sol',
+      shortLabel: 'Pôr do sol',
+      desc: 'O som oco e aconchegante de uma batida leve na madeira',
+    },
+    aurora: {
+      label: 'Aurora',
+      shortLabel: 'Aurora',
+      desc: 'Um tilintar cristalino que se apaga aos poucos',
+    },
+    blossom: {
+      label: 'Flor de cerejeira',
+      shortLabel: 'Cerejeira',
+      desc: 'Um leve farfalhar e um toque delicado na porcelana',
+    },
+    forest: {
+      label: 'Floresta de pinheiros',
+      shortLabel: 'Pinhal',
+      desc: 'Um graveto estala entre as folhas dos pinheiros',
+    },
+    harbor: {
+      label: 'Hora azul',
+      shortLabel: 'Hora azul',
+      desc: 'O sino de uma boia sobre o murmúrio das ondas',
+    },
+    dunes: {
+      label: 'Dunas',
+      shortLabel: 'Dunas',
+      desc: 'O sussurro da areia ao vento',
+    },
+    neon: {
+      label: 'Cidade neon',
+      shortLabel: 'Neon',
+      desc: 'Um breve zumbido eletrônico que fica mais grave',
+    },
+    lavender: {
+      label: 'Lavanda',
+      shortLabel: 'Lavanda',
+      desc: 'O som suave da rolha saindo de um frasco de vidro',
+    },
+    reef: {
+      label: 'Recife de coral',
+      shortLabel: 'Recife',
+      desc: 'Pequenas bolhas subindo na água',
+    },
+    alpine: {
+      label: 'Pico nevado',
+      shortLabel: 'Pico',
+      desc: 'O som de um passo na neve recém-caída',
+    },
+    cappadocia: {
+      label: 'Capadócia',
+      shortLabel: 'Capadócia',
+      desc: 'O sopro grave do queimador de um balão de ar quente',
     },
     silent: {
       label: 'Silencioso',

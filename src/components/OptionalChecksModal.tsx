@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -46,7 +46,7 @@ type FilterKey = 'defaults' | 'all' | OptionalCategory;
 
 export function OptionalChecksModal({
   visible,
-  onClose,
+  onClose: close,
 }: OptionalChecksModalProps) {
   const {
     palette,
@@ -67,11 +67,10 @@ export function OptionalChecksModal({
   const [searchQuery, setSearchQuery] = useState('');
   const [customInput, setCustomInput] = useState('');
 
-  useEffect(() => {
-    if (!visible) {
-      setSearchQuery('');
-    }
-  }, [visible]);
+  const onClose = () => {
+    setSearchQuery('');
+    close();
+  };
 
   const trimmedQuery = searchQuery.trim();
   const isSearching = trimmedQuery.length > 0;
@@ -195,10 +194,12 @@ export function OptionalChecksModal({
   const totalSearchMatches =
     searchMatchingDefaults.length + searchMatchingCatalog.length;
 
+  const trimmedCustom = customInput.trim();
+  const addColor = trimmedCustom ? palette.textOnPrimary : palette.textSecondary;
+
   const handleAddCustom = () => {
-    const trimmed = customInput.trim();
-    if (!trimmed) return;
-    addCustomOptionalItem(trimmed);
+    if (!trimmedCustom) return;
+    addCustomOptionalItem(trimmedCustom);
     setCustomInput('');
     setCategory('custom');
   };
@@ -290,7 +291,7 @@ export function OptionalChecksModal({
             ]}
             numberOfLines={2}
           >
-            {getWittyItemSubtitle(
+            {state.preferences.notificationTone === 'calm' ? resolveLocalizedItemSubtitle(item, lang) : getWittyItemSubtitle(
               item,
               lang,
               humorSeed,
@@ -310,7 +311,7 @@ export function OptionalChecksModal({
             false: palette.borderStrong,
             true: palette.primary,
           }}
-          thumbColor="#FFFFFF"
+          thumbColor={enabled ? palette.textOnPrimary : '#FFFFFF'}
         />
       </Pressable>
     );
@@ -323,7 +324,7 @@ export function OptionalChecksModal({
       ? scenarioMatch.isCritical
       : resolveEffectiveCritical(item, state.criticalOverrides);
     const title = resolveLocalizedItemTitle(item, lang);
-    const subtitle = getWittyItemSubtitle(
+    const subtitle = state.preferences.notificationTone === 'calm' ? resolveLocalizedItemSubtitle(item, lang) : getWittyItemSubtitle(
       item,
       lang,
       humorSeed,
@@ -407,7 +408,7 @@ export function OptionalChecksModal({
             false: palette.borderStrong,
             true: palette.primary,
           }}
-          thumbColor="#FFFFFF"
+          thumbColor={enabled ? palette.textOnPrimary : '#FFFFFF'}
         />
       </Pressable>
     );
@@ -612,25 +613,21 @@ export function OptionalChecksModal({
                   />
                   <Pressable
                     onPress={handleAddCustom}
-                    disabled={!customInput.trim()}
+                    disabled={!trimmedCustom}
                     style={[
                       styles.addBtn,
                       {
-                        backgroundColor: customInput.trim()
+                        backgroundColor: trimmedCustom
                           ? palette.primary
-                          : palette.borderStrong,
+                          : palette.surfaceMuted,
                       },
                     ]}
                   >
-                    <Ionicons
-                      name="add"
-                      size={16}
-                      color={palette.textOnPrimary}
-                    />
+                    <Ionicons name="add" size={16} color={addColor} />
                     <Text
                       style={[
                         styles.addBtnText,
-                        { color: palette.textOnPrimary, fontFamily: FONTS.bold },
+                        { color: addColor, fontFamily: FONTS.bold },
                       ]}
                     >
                       {t.optionalChecks.customAddBtn}

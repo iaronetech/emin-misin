@@ -5,7 +5,7 @@ import type { WidgetSnapshotPayload } from '../types/models';
 export interface WidgetSyncResult {
   nativeSupported: boolean;
   synced: boolean;
-  syncedAt: string;
+  syncedAt: string | null;
 }
 
 /**
@@ -28,33 +28,32 @@ export function isNativeWidgetRuntimeAvailable(): boolean {
 export function pushWidgetSnapshot(
   snapshot: WidgetSnapshotPayload
 ): WidgetSyncResult {
-  const syncedAt = new Date().toISOString();
   // NSUserDefaults (iOS) rejects null values, which throws a native exception.
   const payload = Object.fromEntries(
     Object.entries(snapshot).filter(([, v]) => v !== null && v !== undefined)
   ) as WidgetSnapshotPayload;
 
   if (!isNativeWidgetRuntimeAvailable()) {
-    return { nativeSupported: false, synced: false, syncedAt };
+    return { nativeSupported: false, synced: false, syncedAt: null };
   }
 
   try {
     if (Platform.OS === 'ios') {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const mod = require('../../widgets/DepartureStatusWidget.ios');
-      mod.departureStatusIosWidget?.updateSnapshot(payload);
-      return { nativeSupported: true, synced: true, syncedAt };
+      mod.departureStatusIosWidget.updateSnapshot(payload);
+      return { nativeSupported: true, synced: true, syncedAt: new Date().toISOString() };
     }
 
     if (Platform.OS === 'android') {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const mod = require('../../widgets/DepartureStatusWidget.android');
-      mod.departureStatusAndroidWidget?.updateSnapshot(payload);
-      return { nativeSupported: true, synced: true, syncedAt };
+      mod.departureStatusAndroidWidget.updateSnapshot(payload);
+      return { nativeSupported: true, synced: true, syncedAt: new Date().toISOString() };
     }
   } catch {
-    return { nativeSupported: false, synced: false, syncedAt };
+    return { nativeSupported: true, synced: false, syncedAt: null };
   }
 
-  return { nativeSupported: false, synced: false, syncedAt };
+  return { nativeSupported: false, synced: false, syncedAt: null };
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   LayoutAnimation,
   Modal,
@@ -13,6 +13,9 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { privacyCopy } from '../../src/i18n/privacy';
+import policy from '../../src/i18n/privacyPolicy.json';
+import { AdPrivacyRow, RewardEntry } from '../../src/components/RewardEntry';
 import { BackupRestoreSection } from '../../src/components/BackupRestoreSection';
 import { SoundPickerGrid } from '../../src/components/SoundPickerGrid';
 import { computeWorryReportCard } from '../../src/domain/smartFeaturesLogic';
@@ -54,8 +57,12 @@ export default function ProfileScreen() {
   const currentSoundPreset = getSoundPreset(state.preferences.notificationSound);
   const currentSoundLabels = resolveLocalizedSoundLabels(currentSoundPreset, lang);
 
-  const [nameInput, setNameInput] = useState(state.preferences.userName);
+  const [nameDraft, setNameDraft] = useState<{ original: string; value: string } | null>(null);
+  const nameInput = nameDraft?.original === state.preferences.userName
+    ? nameDraft.value : state.preferences.userName;
+  const [clearing, setClearing] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [policyOpen, setPolicyOpen] = useState(false);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [soundMenuOpen, setSoundMenuOpen] = useState(false);
 
@@ -71,9 +78,10 @@ export default function ProfileScreen() {
     }
   };
 
-  useEffect(() => {
-    setNameInput(state.preferences.userName);
-  }, [state.preferences.userName]);
+  const saveName = () => {
+    setUserName(nameInput);
+    setNameDraft(null);
+  };
 
   const themeOptions: {
     mode: ThemeMode;
@@ -141,7 +149,7 @@ export default function ProfileScreen() {
                   styles.bentoStatTile,
                   cardShadow(palette),
                   {
-                    backgroundColor: item.accent ? palette.primary : palette.surface,
+                    backgroundColor: item.accent ? palette.primaryDark : palette.surface,
                     borderColor: item.accent ? palette.primary : palette.border,
                   },
                 ]}
@@ -151,7 +159,7 @@ export default function ProfileScreen() {
                     styles.bentoStatLab,
                     {
                       color: item.accent
-                        ? 'rgba(255,255,255,0.82)'
+                        ? '#FFFFFF'
                         : palette.textMuted,
                     },
                   ]}
@@ -171,73 +179,82 @@ export default function ProfileScreen() {
             ))}
           </View>
 
-          {/* Worry Report Card ("Kaygı Karnesi") */}
-          <View
-            style={[
-              styles.reportCard,
-              cardShadow(palette),
-              {
-                backgroundColor: palette.surface,
-                borderColor: palette.border,
-              },
-            ]}
-          >
-            <View style={styles.reportTopRow}>
-              <View
-                style={[
-                  styles.reportBadge,
-                  { backgroundColor: palette.primarySoft },
-                ]}
-              >
-                <Text style={[styles.reportBadgeText, { color: palette.primary }]}>
-                  🧾 {toLocaleUpper(misc.worryReportTitle, lang)}
-                </Text>
-              </View>
-              <Text style={[styles.reportCountMono, { color: palette.success }]}>
-                {worryReport.totalWorriesSilenced} ✓
-              </Text>
-            </View>
+          <RewardEntry />
 
-            <View style={styles.rankRow}>
-              <View
-                style={[
-                  styles.rankEmojiBox,
-                  { backgroundColor: palette.backgroundSoft },
-                ]}
-              >
-                <Text style={styles.rankEmoji}>{worryReport.rankEmoji}</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.rankTitle, { color: palette.text }]}>
-                  {worryReport.rankTitle}
-                </Text>
-                <Text style={[styles.rankSub, { color: palette.textSecondary }]}>
-                  {worryReport.rankSubtitle}
-                </Text>
-              </View>
-            </View>
+          {stats.partialDepartures > 0 && (
+            <Text style={{ color: palette.textSecondary }}>
+              {privacyCopy[lang].partial} · {stats.partialDepartures}
+            </Text>
+          )}
 
-            {worryReport.highlights.length > 0 ? (
-              <View
-                style={[
-                  styles.highlightsBox,
-                  {
-                    backgroundColor: palette.backgroundSoft,
-                    borderColor: palette.border,
-                  },
-                ]}
-              >
-                {worryReport.highlights.map((line, idx) => (
-                  <Text
-                    key={idx}
-                    style={[styles.highlightLine, { color: palette.text }]}
-                  >
-                    {line}
+          {state.preferences.notificationTone !== 'calm' && (
+            <View
+              style={[
+                styles.reportCard,
+                cardShadow(palette),
+                {
+                  backgroundColor: palette.surface,
+                  borderColor: palette.border,
+                },
+              ]}
+            >
+              <View style={styles.reportTopRow}>
+                <View
+                  style={[
+                    styles.reportBadge,
+                    { backgroundColor: palette.primarySoft },
+                  ]}
+                >
+                  <Text style={[styles.reportBadgeText, { color: palette.primary }]}>
+                    🧾 {toLocaleUpper(misc.worryReportTitle, lang)}
                   </Text>
-                ))}
+                </View>
+                <Text style={[styles.reportCountMono, { color: palette.success }]}>
+                  {worryReport.totalWorriesSilenced} ✓
+                </Text>
               </View>
-            ) : null}
-          </View>
+
+              <View style={styles.rankRow}>
+                <View
+                  style={[
+                    styles.rankEmojiBox,
+                    { backgroundColor: palette.backgroundSoft },
+                  ]}
+                >
+                  <Text style={styles.rankEmoji}>{worryReport.rankEmoji}</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.rankTitle, { color: palette.text }]}>
+                    {worryReport.rankTitle}
+                  </Text>
+                  <Text style={[styles.rankSub, { color: palette.textSecondary }]}>
+                    {worryReport.rankSubtitle}
+                  </Text>
+                </View>
+              </View>
+
+              {worryReport.highlights.length > 0 ? (
+                <View
+                  style={[
+                    styles.highlightsBox,
+                    {
+                      backgroundColor: palette.backgroundSoft,
+                      borderColor: palette.border,
+                    },
+                  ]}
+                >
+                  {worryReport.highlights.map((line, idx) => (
+                    <Text
+                      key={idx}
+                      style={[styles.highlightLine, { color: palette.text }]}
+                    >
+                      {line}
+                    </Text>
+                  ))}
+                </View>
+              ) : null}
+            </View>
+          )}
 
           {/* Grouped Preferences Card */}
           <View
@@ -250,13 +267,13 @@ export default function ProfileScreen() {
             {/* Name */}
             <View style={styles.settingBlock}>
               <Text style={[styles.settingLabel, { color: palette.textSecondary }]}>
-                {t.profile.nameLabel}
+                {toLocaleUpper(t.profile.nameLabel, lang)}
               </Text>
               <View style={styles.nameRow}>
                 <TextInput
                   value={nameInput}
-                  onChangeText={setNameInput}
-                  onSubmitEditing={() => setUserName(nameInput)}
+                  onChangeText={(value) => setNameDraft({ original: state.preferences.userName, value })}
+                  onSubmitEditing={saveName}
                   placeholder={t.profile.namePlaceholder}
                   placeholderTextColor={palette.textMuted}
                   style={[
@@ -269,7 +286,7 @@ export default function ProfileScreen() {
                   ]}
                 />
                 <Pressable
-                  onPress={() => setUserName(nameInput)}
+                  onPress={saveName}
                   style={[styles.saveSmallBtn, { backgroundColor: palette.primary }]}
                 >
                   <Text
@@ -286,7 +303,7 @@ export default function ProfileScreen() {
             {/* Theme */}
             <View style={styles.settingBlock}>
               <Text style={[styles.settingLabel, { color: palette.textSecondary }]}>
-                {t.profile.themeLabel}
+                {toLocaleUpper(t.profile.themeLabel, lang)}
               </Text>
               <View
                 style={[
@@ -355,7 +372,7 @@ export default function ProfileScreen() {
                   ]}
                   numberOfLines={1}
                 >
-                  {t.profile.languageLabel}
+                  {toLocaleUpper(t.profile.languageLabel, lang)}
                 </Text>
                 <View style={styles.accordionRight}>
                   <View
@@ -439,7 +456,7 @@ export default function ProfileScreen() {
             {/* Temperature Unit (°C / °F) */}
             <View style={styles.settingBlock}>
               <Text style={[styles.settingLabel, { color: palette.textSecondary }]}>
-                {misc.temperatureUnitLabel}
+                {toLocaleUpper(misc.temperatureUnitLabel, lang)}
               </Text>
               <View
                 style={[
@@ -488,7 +505,7 @@ export default function ProfileScreen() {
             {/* Notification Tone */}
             <View style={styles.settingBlock}>
               <Text style={[styles.settingLabel, { color: palette.textSecondary }]}>
-                {t.profile.toneSection}
+                {toLocaleUpper(t.profile.toneSection, lang)}
               </Text>
               <View
                 style={[
@@ -564,7 +581,7 @@ export default function ProfileScreen() {
                   ]}
                   numberOfLines={1}
                 >
-                  {t.profile.soundSection}
+                  {toLocaleUpper(t.profile.soundSection, lang)}
                 </Text>
                 <View style={styles.accordionRight}>
                   <View
@@ -605,7 +622,7 @@ export default function ProfileScreen() {
             {/* Photo Retention */}
             <View style={styles.settingBlock}>
               <Text style={[styles.settingLabel, { color: palette.textSecondary }]}>
-                {t.profile.photoRetentionLabel}
+                {toLocaleUpper(t.profile.photoRetentionLabel, lang)}
               </Text>
               <View
                 style={[
@@ -659,15 +676,53 @@ export default function ProfileScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.privacyTitle, { color: palette.text }]}>
-                  {t.profile.localOnlyBadge}
+                  {t.profile.privacySection}
                 </Text>
                 <Text style={[styles.privacyDesc, { color: palette.textMuted }]}>
-                  {t.profile.localOnlyDesc}
+                  {t.profile.localOnlyDesc} {privacyCopy[lang].weather}
                 </Text>
               </View>
             </View>
 
             <View style={[styles.divider, { backgroundColor: palette.border }]} />
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded: policyOpen }}
+              aria-expanded={policyOpen}
+              onPress={() => setPolicyOpen((open) => !open)}
+              style={styles.linkRow}
+            >
+              <Ionicons name="document-text-outline" size={17} color={palette.primary} />
+              <Text style={[styles.linkRowText, { color: palette.text }]}>
+                {policy.labels[lang]}
+              </Text>
+              <Ionicons name={policyOpen ? 'chevron-up' : 'chevron-down'} size={16} color={palette.textMuted} />
+            </Pressable>
+            {policyOpen && (
+              <View style={styles.policy}>
+                <Text style={[styles.privacyTitle, { color: palette.primary }]}>
+                  {policy.app} · {policy.version}
+                </Text>
+                {policy[lang === 'tr' ? 'tr' : 'en'].map(({ title, body }) => (
+                  <View key={title} style={{ gap: 4 }}>
+                    <Text accessibilityRole="header" style={[styles.privacyTitle, { color: palette.text }]}>
+                      {title}
+                    </Text>
+                    <Text selectable style={[styles.policyText, { color: palette.textSecondary }]}>
+                      {body}
+                    </Text>
+                  </View>
+                ))}
+                <Text selectable style={[styles.policyText, { color: palette.primary, fontWeight: "700" }]}>
+                  {policy.developer}{"\n"}{policy.contact}
+                </Text>
+              </View>
+            )}
+
+            <View style={[styles.divider, { backgroundColor: palette.border }]} />
+
+            <AdPrivacyRow />
 
             <Pressable onPress={replayOnboarding} style={styles.linkRow}>
               <Ionicons name="sparkles-outline" size={17} color={palette.primary} />
@@ -717,7 +772,7 @@ export default function ProfileScreen() {
               {t.profile.clearHistoryConfirmTitle}
             </Text>
             <Text style={[styles.confirmBody, { color: palette.textSecondary }]}>
-              {t.profile.clearHistoryConfirmBody}
+              {privacyCopy[lang].erase}
             </Text>
             <View style={styles.confirmActions}>
               <Pressable
@@ -732,13 +787,20 @@ export default function ProfileScreen() {
                 </Text>
               </Pressable>
               <Pressable
-                onPress={() => {
-                  setConfirmClearOpen(false);
-                  void clearHistory();
+                disabled={clearing}
+                onPress={async () => {
+                  setClearing(true);
+                  try {
+                    await clearHistory();
+                  } finally {
+                    setClearing(false);
+                    // The persistent storage warning remains visible on failure.
+                    setConfirmClearOpen(false);
+                  }
                 }}
                 style={[styles.confirmBtn, { backgroundColor: palette.danger }]}
               >
-                <Text style={[styles.confirmBtnText, { color: '#FFFFFF' }]}>
+                <Text style={[styles.confirmBtnText, { color: palette.textOnPrimary }]}>
                   {t.profile.confirmDelete}
                 </Text>
               </Pressable>
@@ -806,7 +868,6 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.monoBold,
     fontSize: 10.5,
     letterSpacing: 0.6,
-    textTransform: 'uppercase',
   },
   divider: {
     height: 1,
@@ -876,6 +937,13 @@ const styles = StyleSheet.create({
   privacyTitle: {
     fontSize: 13.5,
     fontWeight: '700',
+  },
+  policy: {
+    gap: 15,
+  },
+  policyText: {
+    fontSize: 14,
+    lineHeight: 21,
   },
   privacyDesc: {
     fontSize: 12,

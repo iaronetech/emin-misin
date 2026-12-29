@@ -1,7 +1,7 @@
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import type { NotificationSoundId } from '../types/models';
 
-const SOURCES: Partial<Record<NotificationSoundId, number>> = {
+const SOURCES: Record<Exclude<NotificationSoundId, 'silent'>, number> = {
   'door-lock': require('../../assets/sounds/door_lock.wav'),
   'stove-fire': require('../../assets/sounds/stove_fire.wav'),
   'cold-wind': require('../../assets/sounds/cold_wind.wav'),
@@ -25,6 +25,18 @@ const SOURCES: Partial<Record<NotificationSoundId, number>> = {
   'coffee-pour': require('../../assets/sounds/coffee_pour.wav'),
   'sparkle-shing': require('../../assets/sounds/sparkle_shing.wav'),
   'soft-chime': require('../../assets/sounds/soft_chime.wav'),
+  lagoon: require('../../assets/sounds/lagoon.wav'),
+  sunset: require('../../assets/sounds/sunset.wav'),
+  aurora: require('../../assets/sounds/aurora.wav'),
+  blossom: require('../../assets/sounds/blossom.wav'),
+  forest: require('../../assets/sounds/forest.wav'),
+  harbor: require('../../assets/sounds/harbor.wav'),
+  dunes: require('../../assets/sounds/dunes.wav'),
+  neon: require('../../assets/sounds/neon.wav'),
+  lavender: require('../../assets/sounds/lavender.wav'),
+  reef: require('../../assets/sounds/reef.wav'),
+  alpine: require('../../assets/sounds/alpine.wav'),
+  cappadocia: require('../../assets/sounds/cappadocia.wav'),
 };
 
 const players = new Map<NotificationSoundId, AudioPlayer>();
@@ -32,6 +44,7 @@ let modeReady: Promise<void> | null = null;
 
 /** Short effects: respect the silent switch and never interrupt the user's music. */
 export async function playNativeSound(soundId: NotificationSoundId): Promise<boolean> {
+  if (soundId === 'silent') return false;
   const source = SOURCES[soundId];
   if (source === undefined) return false;
   try {

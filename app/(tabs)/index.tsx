@@ -17,6 +17,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BrandLogo } from '../../src/components/BrandLogo';
+import { RewardEntry } from '../../src/components/RewardEntry';
 import { CelebrationModal } from '../../src/components/CelebrationModal';
 import { ChecklistItemCard } from '../../src/components/ChecklistItemCard';
 import { ItemCountdownModal } from '../../src/components/ItemCountdownModal';
@@ -27,12 +28,14 @@ import { OptionalChecksModal } from '../../src/components/OptionalChecksModal';
 import { PhotoViewerModal } from '../../src/components/PhotoViewerModal';
 import { QuickCheckInModal } from '../../src/components/QuickCheckInModal';
 import { ScenarioModal } from '../../src/components/ScenarioModal';
+import { ScenicPanel } from '../../src/components/ScenicPanel';
 import { SwissBentoHeader } from '../../src/components/SwissBentoHeader';
 import { DEFAULT_SCENARIOS, formatLocalDateKey } from '../../src/domain/defaults';
 import {
   buildMissedChecks,
   formatMissedTitles,
   formatTimeHHMM,
+  getChecklistItems,
   getLocalizedItemTitle,
   getLocalizedPastLabel,
   getLocalizedScenarioName,
@@ -44,11 +47,10 @@ import {
   pickWittyPeaceSubtitle,
 } from '../../src/domain/wittyCopy';
 import { partitionDynamicAlerts } from '../../src/domain/smartContextLogic';
+import { isQuickMessageItem } from '../../src/domain/smartFeaturesLogic';
 import { toLocaleUpper } from '../../src/i18n/languages';
-import {
-  getLocalePack,
-  isItemRelevantForLanguage,
-} from '../../src/i18n/localeRegistry';
+import { getLocalePack } from '../../src/i18n/localeRegistry';
+import { checklistCopy } from '../../src/i18n/checklistCopy';
 import { openLocationInMaps } from '../../src/services/parkingLocation';
 import { useApp } from '../../src/store/AppContext';
 import { cardShadow, FONTS, RADII } from '../../src/theme/tokens';
@@ -94,10 +96,12 @@ export default function HomeScreen() {
 
   const router = useRouter();
   const lang = state.preferences.language;
+  const themePack = state.preferences.themePack;
   const tempUnit = state.preferences.temperatureUnit ?? 'C';
   const pack = getLocalePack(lang);
   const misc = pack.dynamic.misc;
   const tone = state.preferences.notificationTone;
+  const radarActive = Platform.OS !== 'web' && state.homeLocation.enabled;
   const forecast = state.weather.enabled ? state.weather.snapshot : null;
 
   const [scenarioModalOpen, setScenarioModalOpen] = useState(false);
@@ -139,35 +143,25 @@ export default function HomeScreen() {
   };
 
   const visibleBaseItems = useMemo(
-    () =>
-      activeScenario.items.filter(
-        (i) => i.enabled && isItemRelevantForLanguage(i.id, lang)
-      ),
-    [activeScenario.items, lang]
+    () => getChecklistItems(activeScenario, lang),
+    [activeScenario, lang]
   );
 
-  const dynamicPartition = useMemo(
-    () => partitionDynamicAlerts(weatherItems, smartAlertItems, 2),
-    [weatherItems, smartAlertItems]
-  );
-
-  const activeDynamicItems = useMemo(
-    () =>
-      showAllDynamic
-        ? [...dynamicPartition.visible, ...dynamicPartition.overflow]
-        : dynamicPartition.visible,
-    [dynamicPartition, showAllDynamic]
-  );
+  const dynamicPartition = useMemo(() => {
+    const criticalCount = [...weatherItems, ...smartAlertItems].filter((it) => it.isCritical).length;
+    return partitionDynamicAlerts(weatherItems, smartAlertItems, Math.max(2, criticalCount));
+  }, [weatherItems, smartAlertItems]);
 
   const allChecklistItems = useMemo(
-    () => [...activeDynamicItems, ...visibleBaseItems],
-    [activeDynamicItems, visibleBaseItems]
+    () => getChecklistItems(activeScenario, lang, [
+      ...dynamicPartition.visible, ...dynamicPartition.overflow,
+    ]),
+    [activeScenario, lang, dynamicPartition]
   );
 
   const activeCountdownCount = Object.keys(state.itemCountdowns ?? {}).length;
   useEffect(() => {
     if (activeCountdownCount === 0) return;
-    setCountdownNowMs(Date.now());
     const id = setInterval(() => setCountdownNowMs(Date.now()), 1000);
     return () => clearInterval(id);
   }, [activeCountdownCount]);
@@ -178,9 +172,10 @@ export default function HomeScreen() {
   );
 
   const displayedChecklistItems = useMemo(() => {
-    if (!rushMode || criticalItems.length === 0) return allChecklistItems;
-    return criticalItems;
-  }, [rushMode, criticalItems, allChecklistItems]);
+    if (rushMode && criticalItems.length > 0) return criticalItems;
+    if (showAllDynamic || !dynamicPartition.overflow.length) return allChecklistItems;
+    return [...dynamicPartition.visible, ...visibleBaseItems];
+  }, [rushMode, criticalItems, showAllDynamic, dynamicPartition, allChecklistItems, visibleBaseItems]);
 
   const checkedCount = useMemo(
     () =>
@@ -202,8 +197,8 @@ export default function HomeScreen() {
   const remainingCount = Math.max(0, totalCount - checkedCount);
   const allChecked = totalCount > 0 && checkedCount === totalCount;
 
-  const bulkIds = allChecklistItems
-    .filter((i) => !i.isCritical && !state.active.entries[i.id])
+  const bulkIds = displayedChecklistItems
+    .filter((i) => !i.isCritical && !isQuickMessageItem(i) && !state.active.entries[i.id])
     .map((i) => i.id);
 
   const topWeatherSuggestionTitle = useMemo(() => {
@@ -276,6 +271,8 @@ export default function HomeScreen() {
 
   const handleCompleteDeparture = (allowPartial = false) => {
     if (missing.length > 0 && !allowPartial) {
+      setShowAllDynamic(true);
+      setRushMode(false);
       setMissingPromptOpen(true);
       return;
     }
@@ -287,6 +284,12 @@ export default function HomeScreen() {
   };
 
   const appWordmark = toLocaleUpper(t.appName, lang);
+  const recordTag = `${toLocaleUpper(t.tabs.history, lang)} #${Math.max(1, state.sessions.length)}`;
+  const completedTime = completedSession ? formatTimeHHMM(completedSession.completedAt) : '';
+  const summaryTitle = sessionComplete ? t.home.peaceTitle : t.home.partialTitle;
+  const summaryColor = sessionComplete
+    ? palette.successSolid
+    : themePack ? palette.primaryDark : palette.mode === 'dark' ? '#1E293B' : '#0F172A';
 
   return (
     <SafeAreaView
@@ -403,6 +406,7 @@ export default function HomeScreen() {
 
         {/* MAIN SCROLL AREA */}
         <ScrollView
+          key={completedSession?.id ?? activeScenario.id}
           style={{ flex: 1 }}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -410,50 +414,53 @@ export default function HomeScreen() {
           {completedSession ? (
             /* POST-DEPARTURE NEO-SWISS VERIFICATION FLOW */
             <View style={styles.completedStack}>
-              {/* Signal Emerald (or partial slate) Bento Banner */}
               <View
                 style={[
                   styles.peaceBanner,
                   cardShadow(palette),
-                  {
-                    backgroundColor: sessionComplete
-                      ? palette.success
-                      : palette.mode === 'dark'
-                        ? '#1E293B'
-                        : '#0F172A',
-                  },
+                  themePack
+                    ? [styles.scenicSummary, { backgroundColor: palette.surface }]
+                    : { backgroundColor: summaryColor },
                 ]}
               >
-                <View style={styles.peaceTopRow}>
-                  <Text style={styles.peaceRecordTag}>
-                    {`${toLocaleUpper(t.tabs.history, lang)} #${Math.max(1, state.sessions.length)}`}
-                  </Text>
-                  <View style={styles.peaceTimeChip}>
-                    <Text style={styles.peaceTimeChipText}>
-                      {formatTimeHHMM(completedSession.completedAt)}
-                    </Text>
-                  </View>
-                </View>
+                {themePack ? (
+                  <ScenicPanel pack={themePack} color={summaryColor}>
+                    <Text style={styles.peaceRecordTag}>{recordTag}</Text>
+                    <Text style={styles.scenicTime}>{completedTime}</Text>
+                    <Text style={styles.scenicTitle}>{summaryTitle}</Text>
+                  </ScenicPanel>
+                ) : (
+                  <>
+                    <View style={styles.peaceTopRow}>
+                      <Text style={styles.peaceRecordTag}>{recordTag}</Text>
+                      <View style={styles.peaceTimeChip}>
+                        <Text style={styles.peaceTimeChipText}>{completedTime}</Text>
+                      </View>
+                    </View>
+                    <Text style={styles.peaceTitle}>{summaryTitle}</Text>
+                  </>
+                )}
 
-                <Text style={styles.peaceTitle}>
-                  {sessionComplete ? t.home.peaceTitle : t.home.partialTitle}
-                </Text>
-
-                <Text style={styles.peaceSubtitle}>
+                <Text
+                  style={[
+                    styles.peaceSubtitle,
+                    themePack && { padding: 14, color: palette.textSecondary },
+                  ]}
+                >
                   {!sessionComplete
                     ? t.home.partialBody(
-                        formatTimeHHMM(completedSession.completedAt),
+                        completedTime,
                         completedSession.events.length,
                         formatMissedTitles(completedSession, lang) || '—'
                       )
                     : tone === 'calm'
                       ? t.home.peaceSubtitleCalm(
-                          formatTimeHHMM(completedSession.completedAt),
+                          completedTime,
                           completedSession.events.length
                         )
                       : pickWittyPeaceSubtitle(
                           lang,
-                          formatTimeHHMM(completedSession.completedAt),
+                          completedTime,
                           completedSession.events.length,
                           humorSeed
                         )}
@@ -490,7 +497,7 @@ export default function HomeScreen() {
                         { backgroundColor: palette.success },
                       ]}
                     >
-                      <Ionicons name="checkmark" size={14} color="#FFFFFF" />
+                      <Ionicons name="checkmark" size={14} color={palette.textOnPrimary} />
                     </View>
 
                     <Text
@@ -575,14 +582,14 @@ export default function HomeScreen() {
                     style={[
                       styles.miniBentoVal,
                       {
-                        color: state.homeLocation.enabled
+                        color: radarActive
                           ? palette.success
                           : palette.textSecondary,
                       },
                     ]}
                     numberOfLines={1}
                   >
-                    {state.homeLocation.enabled
+                    {radarActive
                       ? misc.radarActive(state.homeLocation.radiusMeters)
                       : misc.radarOff}
                   </Text>
@@ -641,12 +648,14 @@ export default function HomeScreen() {
                   {t.home.startNewDeparture}
                 </Text>
               </Pressable>
+
+              {sessionComplete && <RewardEntry />}
             </View>
           ) : (
             /* ACTIVE PRE-DEPARTURE BENTO FLOW */
             <View style={styles.activeStack}>
-              {/* 2-COLUMN MODULAR BENTO DASHBOARD */}
               <SwissBentoHeader
+                themePack={themePack}
                 palette={palette}
                 lang={lang}
                 tempUnit={tempUnit}
@@ -665,15 +674,19 @@ export default function HomeScreen() {
                     : t.weather.calmDayHint
                 }
                 onRefreshWeather={() => void refreshWeather(true)}
-                onOpenWeatherSettings={() => router.push('/(tabs)/stay-safe')}
+                onOpenWeatherSettings={() => router.push({
+                  pathname: '/(tabs)/stay-safe',
+                  params: { section: 'weather-proofs' },
+                })}
                 onLocked={playDoorLocked}
               />
+
+              <RewardEntry compact />
 
               {/* STRUCTURED SECTION HEADER + INLINE ACTIONS */}
               <View style={styles.sectionBar}>
                 <Text
                   style={[styles.sectionEyebrow, { color: palette.textMuted }]}
-                  numberOfLines={1}
                 >
                   {toLocaleUpper(
                     lang === 'tr'
@@ -710,33 +723,29 @@ export default function HomeScreen() {
                       <Ionicons
                         name={rushMode ? 'flash' : 'flash-outline'}
                         size={13}
-                        color={rushMode ? '#FFFFFF' : palette.warning}
+                        color={rushMode ? palette.textOnPrimary : palette.warning}
                       />
                     </Pressable>
                   ) : null}
 
-                  <Pressable
-                    onPress={shuffleJokes}
-                    hitSlop={6}
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      lang === 'tr' ? 'Esprileri yenile' : 'Shuffle jokes'
-                    }
-                    style={({ pressed }) => [
-                      styles.shuffleChipBtn,
-                      {
-                        backgroundColor: palette.surface,
-                        borderColor: palette.border,
-                        opacity: pressed ? 0.72 : 1,
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name="shuffle-outline"
-                      size={13}
-                      color={palette.primary}
-                    />
-                  </Pressable>
+                  {tone !== 'calm' && (
+                    <Pressable
+                      onPress={shuffleJokes}
+                      hitSlop={6}
+                      accessibilityRole="button"
+                      accessibilityLabel={checklistCopy[lang].shuffle}
+                      style={({ pressed }) => [
+                        styles.shuffleChipBtn,
+                        {
+                          backgroundColor: palette.surface,
+                          borderColor: palette.border,
+                          opacity: pressed ? 0.72 : 1,
+                        },
+                      ]}
+                    >
+                      <Ionicons name="shuffle-outline" size={13} color={palette.primary} />
+                    </Pressable>
+                  )}
 
                   <Pressable
                     onPress={() => setOptionalModalOpen(true)}
@@ -928,7 +937,7 @@ export default function HomeScreen() {
                         }
                         lang={lang}
                         palette={palette}
-                        subtitleOverride={getWittyItemSubtitle(
+                        subtitleOverride={tone === 'calm' ? undefined : getWittyItemSubtitle(
                           item,
                           lang,
                           humorSeed,
@@ -1023,6 +1032,7 @@ export default function HomeScreen() {
             ]}
           >
             <Pressable
+              accessibilityRole="button"
               onPress={() => handleCompleteDeparture()}
               disabled={checkedCount === 0}
               style={({ pressed }) => [
@@ -1033,7 +1043,7 @@ export default function HomeScreen() {
                     checkedCount === 0
                       ? palette.surfaceMuted
                       : palette.mode === 'dark'
-                        ? '#182234'
+                        ? palette.surfaceElevated
                         : '#0F172A',
                   borderColor:
                     checkedCount === 0
@@ -1049,15 +1059,11 @@ export default function HomeScreen() {
                 style={[
                   styles.readyBtnText,
                   {
-                    color: checkedCount === 0 ? palette.textMuted : '#FFFFFF',
+                    color: checkedCount === 0 ? palette.textSecondary : '#FFFFFF',
                   },
                 ]}
               >
-                {checkedCount === 0
-                  ? t.home.readyHint(remainingCount)
-                  : allChecked
-                    ? t.home.readyButton
-                    : t.home.readyButton}
+                {checkedCount === 0 ? t.home.readyHint(remainingCount) : t.home.readyButton}
               </Text>
 
               <View
@@ -1078,7 +1084,7 @@ export default function HomeScreen() {
                     styles.confirmPillText,
                     {
                       color:
-                        checkedCount === 0 ? palette.textMuted : '#FFFFFF',
+                        checkedCount === 0 ? palette.textSecondary : palette.textOnPrimary,
                     },
                   ]}
                 >
@@ -1241,11 +1247,12 @@ export default function HomeScreen() {
         onClose={() => setCountdownModalItem(null)}
       />
 
-      <QuickCheckInModal
-        visible={Boolean(quickMessageItem)}
-        itemId={quickMessageItem?.id ?? null}
-        onClose={() => setQuickMessageItem(null)}
-      />
+      {quickMessageItem && (
+        <QuickCheckInModal
+          itemId={quickMessageItem.id}
+          onClose={() => setQuickMessageItem(null)}
+        />
+      )}
 
       <ItemEditorModal
         visible={itemEditorOpen}
@@ -1336,21 +1343,24 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   headerActions: {
+    maxWidth: '48%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
   },
   scenarioBtn: {
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
     height: 34,
-    paddingHorizontal: 11,
+    paddingHorizontal: 7,
     borderRadius: 10,
     borderWidth: 1.5,
     maxWidth: 155,
   },
   scenarioBtnText: {
+    flexShrink: 1,
     fontFamily: FONTS.displaySemi,
     fontSize: 12,
   },
@@ -1363,6 +1373,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   verifiedBadge: {
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
@@ -1372,6 +1383,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
   },
   verifiedBadgeText: {
+    flexShrink: 1,
     fontFamily: FONTS.monoBold,
     fontSize: 10.5,
     letterSpacing: 0.4,
@@ -1386,6 +1398,7 @@ const styles = StyleSheet.create({
   },
   sectionBar: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 2,
@@ -1396,19 +1409,20 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.monoBold,
     fontSize: 9.5,
     letterSpacing: 0.45,
-    flexShrink: 1,
+    maxWidth: '100%',
   },
   sectionActions: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    flexWrap: 'nowrap',
-    flexShrink: 0,
+    flexWrap: 'wrap',
+    maxWidth: '100%',
+    flexGrow: 1,
     justifyContent: 'flex-end',
   },
   shuffleChipBtn: {
-    width: 25,
-    height: 24,
+    width: 32,
+    height: 32,
     borderRadius: 7,
     borderWidth: 1,
     alignItems: 'center',
@@ -1510,7 +1524,9 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
   },
   readyBtn: {
-    height: 52,
+    minHeight: 52,
+    paddingVertical: 7,
+    gap: 8,
     borderRadius: 14,
     borderWidth: 1.5,
     paddingLeft: 18,
@@ -1520,11 +1536,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   readyBtnText: {
+    flex: 1,
     fontFamily: FONTS.display,
     fontSize: 14.5,
     letterSpacing: -0.2,
   },
   confirmPill: {
+    maxWidth: '50%',
     paddingHorizontal: 11,
     paddingVertical: 7,
     borderRadius: 9,
@@ -1543,6 +1561,22 @@ const styles = StyleSheet.create({
     padding: 18,
     gap: 8,
   },
+  scenicSummary: {
+    padding: 0,
+    gap: 0,
+    overflow: 'hidden',
+  },
+  scenicTime: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 23,
+    color: '#FFFFFF',
+  },
+  scenicTitle: {
+    fontFamily: FONTS.display,
+    fontSize: 15,
+    lineHeight: 19,
+    color: '#FFFFFF',
+  },
   peaceTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1555,7 +1589,7 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.88)',
   },
   peaceTimeChip: {
-    backgroundColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: 'rgba(0,0,0,0.14)',
     paddingHorizontal: 8,
     paddingVertical: 3.5,
     borderRadius: 6,

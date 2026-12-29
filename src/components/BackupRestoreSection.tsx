@@ -6,20 +6,31 @@ import {
   ScrollView,
   Share,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
+import { parseAppBackup } from '../domain/backupLogic';
+import { createInitialState } from '../domain/defaults';
+import { dataCopy } from '../i18n/dataCopy';
+import { getRestorePoint } from '../services/storage';
 import { useAppCore } from '../store/AppContext';
 import { cardShadow, FONTS, RADII } from '../theme/tokens';
 
 export function BackupRestoreSection() {
-  const { palette, t, exportBackupJson, importBackupJson } = useAppCore();
+  const { palette, t, state, exportBackupJson, importBackupJson } = useAppCore();
+  const copy = dataCopy[state.preferences.language];
 
   const [exportOpen, setExportOpen] = useState(false);
   const [exportedText, setExportedText] = useState('');
-  const [copiedNotice, setCopiedNotice] = useState(false);
+  const [includePrivate, setIncludePrivate] = useState(false);
+  const [exportNotice, setExportNotice] = useState('');
+  const [preview, setPreview] = useState<{ message: string; local: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [canUndo, setCanUndo] = useState(false);
 
   const [importOpen, setImportOpen] = useState(false);
   const [importInput, setImportInput] = useState('');
@@ -28,77 +39,100 @@ export function BackupRestoreSection() {
     text: string;
   } | null>(null);
 
+  const setExport = (include: boolean) => {
+    setIncludePrivate(include);
+    setExportedText(exportBackupJson(include));
+    setExportNotice('');
+  };
+
   const openExport = () => {
-    const json = exportBackupJson();
-    setExportedText(json);
-    setCopiedNotice(false);
+    setExport(false);
     setExportOpen(true);
+  };
+
+  const closeExport = () => {
+    setExportOpen(false);
+    setExportedText('');
+    setIncludePrivate(false);
   };
 
   const handleCopy = async () => {
     try {
-      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
-        await navigator.clipboard.writeText(exportedText);
-        setCopiedNotice(true);
-        return;
-      }
-      await Share.share({
-        message: exportedText,
-        title: t.backup.exportModalTitle,
-      });
-      setCopiedNotice(true);
+      const copied = await Clipboard.setStringAsync(exportedText);
+      setExportNotice(copied ? t.backup.copiedMsg : copy.failed);
     } catch {
-      // User cancelled share or clipboard unavailable
+      setExportNotice(copy.failed);
     }
   };
 
   const handleShareOrDownload = async () => {
-    if (Platform.OS === 'web' && typeof document !== 'undefined') {
-      try {
+    setExportNotice('');
+    try {
+      if (Platform.OS === 'web') {
         const blob = new Blob([exportedText], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `emin-misin-backup-${new Date().toISOString().slice(0, 10)}.json`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-        setCopiedNotice(true);
-        return;
-      } catch {
-        // Fall through to clipboard copy
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `emin-misin-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setExportNotice(copy.download);
+      } else {
+        await Share.share({ message: exportedText, title: t.backup.exportModalTitle });
       }
-    }
-    try {
-      await Share.share({
-        message: exportedText,
-        title: t.backup.exportModalTitle,
-      });
     } catch {
-      // User dismissed share sheet
+      setExportNotice(copy.failed);
     }
   };
 
-  const handleRestore = () => {
-    const res = importBackupJson(importInput);
+  const closeImport = () => {
+    if (busy) return;
+    setPreview(null);
+    setImportInput('');
+    setImportOpen(false);
+  };
+
+  const prepareRestore = async (local: boolean) => {
+    setBusy(true);
+    setImportFeedback(null);
+    try {
+      const raw = local ? await getRestorePoint() : importInput;
+      const res = parseAppBackup(raw ?? '', createInitialState(state.preferences.language));
+      if (!res.ok || !res.summary) {
+        const text =
+          res.errorCode === 'empty' ? t.backup.errorEmpty :
+            res.errorCode === 'invalid-json' ? t.backup.errorInvalidJson : t.backup.errorInvalidSchema;
+        setImportFeedback({ kind: 'err', text });
+        return;
+      }
+      setPreview({
+        local,
+        message: copy.replace(res.summary.scenariosCount, res.summary.sessionsCount),
+      });
+    } catch {
+      setImportFeedback({ kind: 'err', text: copy.failed });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRestore = async () => {
+    if (!preview || busy) return;
+    setBusy(true);
+    const res = await importBackupJson(preview.local ? null : importInput);
+    setBusy(false);
+    setPreview(null);
     if (!res.ok || !res.summary) {
-      const text =
-        res.errorCode === 'empty'
-          ? t.backup.errorEmpty
-          : res.errorCode === 'invalid-json'
-            ? t.backup.errorInvalidJson
-            : t.backup.errorInvalidSchema;
-      setImportFeedback({ kind: 'err', text });
+      setImportFeedback({ kind: 'err', text: copy.failed });
       return;
     }
     setImportFeedback({
       kind: 'ok',
-      text: t.backup.restoreSuccess(
-        res.summary.scenariosCount,
-        res.summary.sessionsCount
-      ),
+      text: t.backup.restoreSuccess(res.summary.scenariosCount, res.summary.sessionsCount),
     });
+    setCanUndo(true);
     setImportInput('');
   };
 
@@ -132,8 +166,8 @@ export function BackupRestoreSection() {
               },
             ]}
           >
-            <Ionicons name="download-outline" size={16} color="#FFFFFF" />
-            <Text style={[styles.actionBtnText, { color: '#FFFFFF' }]}>
+            <Ionicons name="download-outline" size={16} color={palette.textOnPrimary} />
+            <Text style={[styles.actionBtnText, { color: palette.textOnPrimary }]}>
               {t.backup.exportBtn}
             </Text>
           </Pressable>
@@ -141,6 +175,8 @@ export function BackupRestoreSection() {
           <Pressable
             onPress={() => {
               setImportFeedback(null);
+              setCanUndo(false);
+              void getRestorePoint().then((old) => setCanUndo(Boolean(old))).catch(() => setCanUndo(false));
               setImportOpen(true);
             }}
             accessibilityRole="button"
@@ -167,7 +203,7 @@ export function BackupRestoreSection() {
         visible={exportOpen}
         transparent
         animationType="fade"
-        onRequestClose={() => setExportOpen(false)}
+        onRequestClose={closeExport}
       >
         <View style={styles.backdrop}>
           <View
@@ -181,7 +217,7 @@ export function BackupRestoreSection() {
                 {t.backup.exportModalTitle}
               </Text>
               <Pressable
-                onPress={() => setExportOpen(false)}
+                onPress={closeExport}
                 accessibilityRole="button"
                 accessibilityLabel={t.modals.close}
                 style={[styles.closeBtn, { backgroundColor: palette.surfaceMuted }]}
@@ -190,6 +226,11 @@ export function BackupRestoreSection() {
               </Pressable>
             </View>
 
+            <Text style={[styles.desc, { color: palette.text }]}>{copy.exportNote}</Text>
+            <View style={styles.privacyRow}>
+              <Text style={[styles.desc, { flex: 1, color: palette.text }]}>{copy.sensitive}</Text>
+              <Switch accessibilityLabel={copy.sensitive} value={includePrivate} onValueChange={setExport} />
+            </View>
             <ScrollView
               style={[
                 styles.jsonBox,
@@ -207,9 +248,9 @@ export function BackupRestoreSection() {
               </Text>
             </ScrollView>
 
-            {copiedNotice ? (
-              <Text style={[styles.feedbackText, { color: palette.success }]}>
-                {t.backup.copiedMsg}
+            {exportNotice ? (
+              <Text accessibilityLiveRegion="polite" style={[styles.feedbackText, { color: exportNotice === copy.failed ? palette.danger : palette.success }]}>
+                {exportNotice}
               </Text>
             ) : null}
 
@@ -236,8 +277,8 @@ export function BackupRestoreSection() {
                 accessibilityRole="button"
                 style={[styles.modalBtn, { backgroundColor: palette.primary }]}
               >
-                <Ionicons name="share-outline" size={15} color="#FFFFFF" />
-                <Text style={[styles.modalBtnText, { color: '#FFFFFF' }]}>
+                <Ionicons name="share-outline" size={15} color={palette.textOnPrimary} />
+                <Text style={[styles.modalBtnText, { color: palette.textOnPrimary }]}>
                   {t.backup.shareBtn}
                 </Text>
               </Pressable>
@@ -251,7 +292,7 @@ export function BackupRestoreSection() {
         visible={importOpen}
         transparent
         animationType="fade"
-        onRequestClose={() => setImportOpen(false)}
+        onRequestClose={closeImport}
       >
         <View style={styles.backdrop}>
           <View
@@ -265,7 +306,7 @@ export function BackupRestoreSection() {
                 {t.backup.importModalTitle}
               </Text>
               <Pressable
-                onPress={() => setImportOpen(false)}
+                onPress={closeImport}
                 accessibilityRole="button"
                 accessibilityLabel={t.modals.close}
                 style={[styles.closeBtn, { backgroundColor: palette.surfaceMuted }]}
@@ -274,26 +315,38 @@ export function BackupRestoreSection() {
               </Pressable>
             </View>
 
-            <TextInput
-              value={importInput}
-              onChangeText={(val) => {
-                setImportInput(val);
-                if (importFeedback) setImportFeedback(null);
-              }}
-              multiline
-              textAlignVertical="top"
-              placeholder={t.backup.importPlaceholder}
-              placeholderTextColor={palette.textMuted}
-              style={[
-                styles.importInput,
-                {
-                  backgroundColor: palette.backgroundSoft,
-                  borderColor: palette.border,
-                  color: palette.text,
-                },
-              ]}
-            />
-
+            {preview ? (
+              <Text style={[styles.desc, { color: palette.text }]}>{preview.message}</Text>
+            ) : (
+              <TextInput
+                editable={!busy}
+                autoCorrect={false}
+                autoCapitalize="none"
+                value={importInput}
+                onChangeText={(val) => {
+                  setImportInput(val);
+                  if (importFeedback) setImportFeedback(null);
+                }}
+                multiline
+                textAlignVertical="top"
+                placeholder={t.backup.importPlaceholder}
+                placeholderTextColor={palette.textMuted}
+                style={[
+                  styles.importInput,
+                  {
+                    backgroundColor: palette.backgroundSoft,
+                    borderColor: palette.border,
+                    color: palette.text,
+                  },
+                ]}
+              />
+            )}
+            {canUndo && !preview && (
+              <Pressable disabled={busy} onPress={() => void prepareRestore(true)} accessibilityRole="button"
+                style={{ minHeight: 44, justifyContent: 'center' }}>
+                <Text style={{ color: palette.primary }}>{copy.undo}</Text>
+              </Pressable>
+            )}
             {importFeedback ? (
               <Text
                 style={[
@@ -312,7 +365,7 @@ export function BackupRestoreSection() {
 
             <View style={styles.modalBtnRow}>
               <Pressable
-                onPress={() => setImportOpen(false)}
+                onPress={closeImport}
                 accessibilityRole="button"
                 style={[styles.modalBtn, { backgroundColor: palette.surfaceMuted }]}
               >
@@ -321,13 +374,14 @@ export function BackupRestoreSection() {
                 </Text>
               </Pressable>
               <Pressable
-                onPress={handleRestore}
+                disabled={busy}
+                onPress={() => void (preview ? handleRestore() : prepareRestore(false))}
                 accessibilityRole="button"
                 style={[styles.modalBtn, { backgroundColor: palette.primary }]}
               >
-                <Ionicons name="checkmark-outline" size={16} color="#FFFFFF" />
-                <Text style={[styles.modalBtnText, { color: '#FFFFFF' }]}>
-                  {t.backup.restoreBtn}
+                <Ionicons name="checkmark-outline" size={16} color={palette.textOnPrimary} />
+                <Text style={[styles.modalBtnText, { color: palette.textOnPrimary }]}>
+                  {preview ? t.backup.restoreBtn : copy.preview}
                 </Text>
               </Pressable>
             </View>
@@ -366,12 +420,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    height: 42,
+    minHeight: 44,
+    paddingVertical: 8,
     borderRadius: RADII.md,
     borderWidth: 1,
     paddingHorizontal: 10,
   },
   actionBtnText: {
+    flexShrink: 1,
     fontFamily: FONTS.displaySemi,
     fontSize: 12.5,
   },
@@ -385,6 +441,7 @@ const styles = StyleSheet.create({
   modalCard: {
     width: '100%',
     maxWidth: 440,
+    maxHeight: '95%',
     borderRadius: RADII.xl,
     borderWidth: 1,
     padding: 18,
@@ -405,6 +462,11 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  privacyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
   jsonBox: {
     maxHeight: 200,
@@ -436,7 +498,8 @@ const styles = StyleSheet.create({
   },
   modalBtn: {
     flex: 1,
-    height: 42,
+    minHeight: 44,
+    paddingVertical: 8,
     borderRadius: RADII.pill,
     flexDirection: 'row',
     alignItems: 'center',
@@ -444,6 +507,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   modalBtnText: {
+    flexShrink: 1,
     fontFamily: FONTS.displaySemi,
     fontSize: 13,
   },

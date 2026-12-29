@@ -3,7 +3,7 @@ import type { LocalePack } from '../localeCatalogTypes.ts';
 export const ES_LOCALE_PACK: LocalePack = {
   ui: {
     appName: '¿Todo listo?',
-    appTagline: 'Tu respiro antes de salir',
+    appTagline: 'Antes de salir, revisa tu lista',
     tabs: {
       home: 'Inicio',
       history: 'Historial',
@@ -199,7 +199,7 @@ export const ES_LOCALE_PACK: LocalePack = {
       retentionNever: 'Siempre',
       localOnlyBadge: '100% en tu dispositivo',
       localOnlyDesc:
-        'Tu historial, la ubicación de tu casa y tus fotos nunca salen de tu teléfono. Sin anuncios ni cuentas.',
+        'Tus registros y fotos se guardan en este dispositivo. Tú decides con quién compartir la copia de seguridad.',
       nameLabel: 'Tu nombre',
       namePlaceholder: 'Escribe tu nombre (opcional)',
       saveName: 'Guardar',
@@ -2185,6 +2185,66 @@ export const ES_LOCALE_PACK: LocalePack = {
       label: 'Campanilla suave',
       shortLabel: 'Campanilla',
       desc: 'Acorde cálido y relajante',
+    },
+    lagoon: {
+      label: 'Laguna',
+      shortLabel: 'Laguna',
+      desc: 'El suave chapoteo de una gota al caer al agua',
+    },
+    sunset: {
+      label: 'Atardecer',
+      shortLabel: 'Atardecer',
+      desc: 'Un toque sobre madera con un sonido cálido y hueco',
+    },
+    aurora: {
+      label: 'Aurora',
+      shortLabel: 'Aurora',
+      desc: 'Un tintineo cristalino que se desvanece poco a poco',
+    },
+    blossom: {
+      label: 'Flor de cerezo',
+      shortLabel: 'Cerezo',
+      desc: 'Un suave roce y un toque delicado sobre porcelana',
+    },
+    forest: {
+      label: 'Bosque de pinos',
+      shortLabel: 'Pinar',
+      desc: 'Una ramita cruje entre las hojas de los pinos',
+    },
+    harbor: {
+      label: 'Hora azul',
+      shortLabel: 'Hora azul',
+      desc: 'La campana de una boya sobre el rumor de las olas',
+    },
+    dunes: {
+      label: 'Dunas',
+      shortLabel: 'Dunas',
+      desc: 'El susurro de la arena al viento',
+    },
+    neon: {
+      label: 'Ciudad de neón',
+      shortLabel: 'Neón',
+      desc: 'Un breve zumbido electrónico que baja de tono',
+    },
+    lavender: {
+      label: 'Lavanda',
+      shortLabel: 'Lavanda',
+      desc: 'El suave sonido al destapar un frasquito de vidrio',
+    },
+    reef: {
+      label: 'Arrecife de coral',
+      shortLabel: 'Arrecife',
+      desc: 'Burbujitas que suben bajo el agua',
+    },
+    alpine: {
+      label: 'Cumbre nevada',
+      shortLabel: 'Cumbre',
+      desc: 'El crujido de una pisada sobre nieve recién caída',
+    },
+    cappadocia: {
+      label: 'Capadocia',
+      shortLabel: 'Capadocia',
+      desc: 'El soplido grave del quemador de un globo aerostático',
     },
     silent: {
       label: 'Silencio',

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { getSoundPreset, NOTIFICATION_SOUND_PRESETS } from '../domain/soundCatalog';
 import { resolveLocalizedSoundLabels } from '../i18n/localeRegistry';
+import { soundAvailable } from '../domain/rewardPacks';
 import { useApp } from '../store/AppContext';
 import { FONTS, RADII } from '../theme/tokens';
 import type { NotificationSoundId } from '../types/models';
@@ -22,6 +23,7 @@ export function SoundPickerGrid({ variant = 'full' }: SoundPickerGridProps) {
 
   const lang = state.preferences.language;
   const selectedSound = state.preferences.notificationSound;
+  const available = NOTIFICATION_SOUND_PRESETS.filter((s) => soundAvailable(state.preferences, s.id));
   const [playingId, setPlayingId] = useState<NotificationSoundId | null>(null);
   const [compactOpen, setCompactOpen] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -108,7 +110,7 @@ export function SoundPickerGrid({ variant = 'full' }: SoundPickerGridProps) {
 
         {compactOpen ? (
           <View style={styles.compactRow}>
-            {NOTIFICATION_SOUND_PRESETS.map((preset) => {
+            {available.map((preset) => {
               const active = selectedSound === preset.id;
               const playing = playingId === preset.id;
               return (
@@ -164,7 +166,7 @@ export function SoundPickerGrid({ variant = 'full' }: SoundPickerGridProps) {
       </Text>
 
       <View style={styles.grid}>
-        {NOTIFICATION_SOUND_PRESETS.filter((p) => p.id !== 'silent').map((preset) => {
+        {available.filter((p) => p.id !== 'silent').map((preset) => {
           const active = selectedSound === preset.id;
           const playing = playingId === preset.id;
           return (
@@ -326,7 +328,7 @@ export function SoundPickerGrid({ variant = 'full' }: SoundPickerGridProps) {
           value={state.preferences.itemCheckSoundsEnabled}
           onValueChange={setItemCheckSoundsEnabled}
           trackColor={{ false: palette.borderStrong, true: palette.primary }}
-          thumbColor="#FFFFFF"
+          thumbColor={state.preferences.itemCheckSoundsEnabled ? palette.textOnPrimary : '#FFFFFF'}
         />
       </View>
     </View>

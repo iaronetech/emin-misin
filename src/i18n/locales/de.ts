@@ -3,7 +3,7 @@ import type { LocalePack } from '../localeCatalogTypes.ts';
 export const DE_LOCALE_PACK: LocalePack = {
   ui: {
     appName: 'Alles sicher?',
-    appTagline: 'Dein Alltags-Beruhiger',
+    appTagline: 'Dein Check vor dem Losgehen',
     tabs: {
       home: 'Start',
       history: 'Verlauf',
@@ -205,7 +205,7 @@ export const DE_LOCALE_PACK: LocalePack = {
       retentionNever: 'Dauerhaft',
       localOnlyBadge: '100 % lokal auf deinem Gerät',
       localOnlyDesc:
-        'Dein Verlauf, dein Zuhause-Standort und deine Fotos verlassen niemals dein Gerät. Keine Werbung, kein Account.',
+        'Deine Einträge und Fotos werden auf diesem Gerät gespeichert. Du entscheidest, mit wem du die Sicherung teilst.',
       nameLabel: 'Dein Name',
       namePlaceholder: 'Namen eingeben (optional)',
       saveName: 'Speichern',
@@ -2220,6 +2220,66 @@ export const DE_LOCALE_PACK: LocalePack = {
       label: 'Sanfter Klang',
       shortLabel: 'Klang',
       desc: 'Warmer, ruhiger Dreiklang',
+    },
+    lagoon: {
+      label: 'Lagune',
+      shortLabel: 'Lagune',
+      desc: 'Ein Tropfen plumpst sanft ins Wasser',
+    },
+    sunset: {
+      label: 'Abendrot',
+      shortLabel: 'Abendrot',
+      desc: 'Ein warmer, hohler Klopfton auf Holz',
+    },
+    aurora: {
+      label: 'Polarlicht',
+      shortLabel: 'Polarlicht',
+      desc: 'Ein zarter Kristallklang, der langsam verklingt',
+    },
+    blossom: {
+      label: 'Kirschblüte',
+      shortLabel: 'Blüte',
+      desc: 'Ein leises Rascheln und das zarte Klingen von Porzellan',
+    },
+    forest: {
+      label: 'Kiefernwald',
+      shortLabel: 'Wald',
+      desc: 'Ein Zweig knackt zwischen raschelnden Kiefernnadeln',
+    },
+    harbor: {
+      label: 'Blaue Stunde',
+      shortLabel: 'Abendblau',
+      desc: 'Eine Bojenglocke über dem sanften Rauschen der Wellen',
+    },
+    dunes: {
+      label: 'Dünen',
+      shortLabel: 'Dünen',
+      desc: 'Feiner Sand rieselt im Wind',
+    },
+    neon: {
+      label: 'Neonstadt',
+      shortLabel: 'Neon',
+      desc: 'Ein kurzes elektronisches Surren, das rasch tiefer wird',
+    },
+    lavender: {
+      label: 'Lavendel',
+      shortLabel: 'Lavendel',
+      desc: 'Ein Korken löst sich mit einem leisen Plopp aus einem Fläschchen',
+    },
+    reef: {
+      label: 'Korallenriff',
+      shortLabel: 'Riff',
+      desc: 'Kleine Luftblasen steigen im Wasser auf',
+    },
+    alpine: {
+      label: 'Schneegipfel',
+      shortLabel: 'Gipfel',
+      desc: 'Frischer Schnee knirscht unter einem Schritt',
+    },
+    cappadocia: {
+      label: 'Kappadokien',
+      shortLabel: 'Kappadokien',
+      desc: 'Das tiefe Rauschen des Brenners eines Heißluftballons',
     },
     silent: {
       label: 'Lautlos',

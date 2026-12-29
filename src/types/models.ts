@@ -1,3 +1,5 @@
+import type { RewardPack } from '../domain/rewardPacks';
+
 export type Language = 'tr' | 'en' | 'de' | 'ja' | 'es' | 'fr' | 'ko' | 'pt' | 'it';
 export type TemperatureUnit = 'C' | 'F';
 export type ThemeMode = 'light' | 'dark' | 'system';
@@ -26,6 +28,7 @@ export type NotificationSoundId =
   | 'coffee-pour'
   | 'sparkle-shing'
   | 'soft-chime'
+  | RewardPack
   | 'silent';
 export type PhotoRetentionDays = 7 | 30 | 0; // 0 = never auto-delete
 
@@ -112,6 +115,8 @@ export interface ItemReminderConfig {
   mode: ItemReminderMode;
   /** Repeating hourly interval (e.g. 1, 2, 3, 4, 6, 8, 12 hours). */
   intervalHours: number;
+  /** Start of the current interval, retained across unrelated schedule changes. */
+  intervalStartedAt?: string;
   /** Daily scheduled times in "HH:MM" 24h format (e.g. ["09:00", "21:00"]). */
   dailyTimes: string[];
   /** Optional custom medication/vitamin label (e.g. "Vitamin D"). */
@@ -281,6 +286,7 @@ export interface ActiveCheckEntry {
 export interface CheckEvent {
   id: string;
   itemId: string;
+  isUserEdited?: boolean;
   title: string;
   titleEn?: string;
   pastLabel: string;
@@ -294,6 +300,7 @@ export interface CheckEvent {
 
 export interface MissedCheck {
   itemId: string;
+  isUserEdited?: boolean;
   title: string;
   titleEn?: string;
   isCritical: boolean;
@@ -327,7 +334,13 @@ export interface HomeLocationConfig {
   longitude: number | null;
   radiusMeters: number; // default 120
   label: string;
+  /** A later exit must never make an earlier departure valid again. */
+  lastEnteredAt?: string;
+  /** Local queue identity. Replaced when restoring a backup on this device. */
+  radarGeneration?: string;
   lastEvent?: {
+    /** Local Android region that observed this transition. */
+    regionId?: string;
     type: 'enter' | 'exit';
     at: string;
     outcome: 'reminded' | 'reassured' | 'reset';
@@ -335,6 +348,11 @@ export interface HomeLocationConfig {
 }
 
 export interface UserPreferences {
+  /** Optional on older installs. Unlocks stay on the device. */
+  unlockedPacks?: RewardPack[];
+  /** Completed rewards for packs that are still locked on this device. */
+  rewardProgress?: Partial<Record<RewardPack, number>>;
+  themePack?: RewardPack;
   language: Language;
   languageManuallySet: boolean;
   temperatureUnit?: TemperatureUnit;
@@ -377,6 +395,7 @@ export interface AppPersistedState {
 
 export interface PeaceStats {
   totalDepartures: number;
+  partialDepartures: number;
   totalChecks: number;
   photoProofsCount: number;
   currentStreakDays: number;

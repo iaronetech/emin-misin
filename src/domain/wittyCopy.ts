@@ -398,16 +398,19 @@ export function getItemEmoji(
     titleEn?: string;
     icon?: string;
     weatherKind?: string;
+    isUserEdited?: boolean;
   }
 ): string {
-  const key = item.id ?? item.itemId;
+  const key = item.isUserEdited ? undefined : item.itemId ?? item.id;
   if (key && ITEM_EMOJI_MAP[key]) {
     return ITEM_EMOJI_MAP[key];
   }
   if (item.weatherKind && WEATHER_EMOJI_MAP[item.weatherKind]) {
     return WEATHER_EMOJI_MAP[item.weatherKind];
   }
-  const combined = `${item.title ?? ''} ${item.titleEn ?? ''}`.trim();
+  const combined = item.isUserEdited
+    ? item.title?.trim()
+    : `${item.title ?? ''} ${item.titleEn ?? ''}`.trim();
   if (combined) {
     for (const [pattern, emoji] of KEYWORD_EMOJIS) {
       if (pattern.test(combined)) return emoji;

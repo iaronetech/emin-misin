@@ -206,7 +206,7 @@ export default function OnboardingScreen() {
                         { backgroundColor: palette.success },
                       ]}
                     >
-                      <Ionicons name="checkmark" size={14} color="#FFFFFF" />
+                      <Ionicons name="checkmark" size={14} color={palette.textOnPrimary} />
                     </View>
                     <Text style={[styles.previewLabel, { color: palette.text }]}>
                       {row.label}
@@ -441,12 +441,12 @@ export default function OnboardingScreen() {
                               : 'transparent',
                             borderColor: selected
                               ? palette.success
-                              : palette.borderStrong,
+                              : palette.textMuted,
                           },
                         ]}
                       >
                         {selected ? (
-                          <Ionicons name="checkmark" size={14} color="#FFFFFF" />
+                          <Ionicons name="checkmark" size={14} color={palette.textOnPrimary} />
                         ) : null}
                       </View>
                       <View style={{ flex: 1 }}>
@@ -508,7 +508,7 @@ export default function OnboardingScreen() {
               },
             ]}
           >
-            <Text style={styles.nextBtnText}>
+            <Text style={[styles.nextBtnText, { color: palette.textOnPrimary }]}>
               {step === 2 ? t.onboarding.startUsing : t.onboarding.next}
             </Text>
             <View
@@ -524,7 +524,7 @@ export default function OnboardingScreen() {
                 },
               ]}
             >
-              <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
+              <Ionicons name="arrow-forward" size={16} color={palette.textOnPrimary} />
             </View>
           </Pressable>
         </View>
@@ -765,7 +765,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   nextBtnText: {
-    color: '#FFFFFF',
     fontFamily: FONTS.display,
     fontSize: 15,
   },

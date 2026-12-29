@@ -894,6 +894,7 @@ export function createInitialState(
       languageManuallySet: false,
       temperatureUnit,
       themeMode: 'light',
+      unlockedPacks: [],
       notificationTone: 'friendly',
       notificationSound: 'door-lock',
       itemCheckSoundsEnabled: true,
@@ -921,7 +922,7 @@ export function createInitialState(
       label: extra.myHomeLabel,
     },
     weather: {
-      enabled: true,
+      enabled: false,
       snapshot: null,
       dismissedDateKey: null,
       dismissedItemIds: [],
@@ -937,7 +938,7 @@ export function createInitialState(
       lastSyncedAt: null,
     },
     trollReminders: {
-      enabled: true,
+      enabled: false,
       triggerHour: 11,
       triggerMinute: 30,
       lastScheduledFor: null,

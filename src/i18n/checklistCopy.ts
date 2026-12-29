@@ -1,0 +1,145 @@
+import type { Language } from '../types/models';
+
+interface ChecklistCopy {
+  missing: string;
+  savePartial: string;
+  shuffle: string;
+  discard: string;
+  switchScenario: string;
+  deleteScenario: string;
+  deleteRoutines: string;
+  sent: string;
+  confirm: string;
+  copied: string;
+  failed: string;
+  leaving: string;
+}
+
+export const checklistCopy: Record<Language, ChecklistCopy> = {
+  tr: {
+    missing: 'İşaretlenmemiş kontroller var',
+    savePartial: 'Eksik olarak kaydet',
+    shuffle: 'Esprileri yenile',
+    discard: 'Senaryoyu değiştirirsen kaydedilmemiş işaretler ve fotoğraflar silinecek. Devam etmek istiyor musun?',
+    switchScenario: 'Senaryoyu değiştir',
+    deleteScenario: 'Bu senaryo silinsin mi?',
+    deleteRoutines: 'Şu rutinler ve hatırlatmaları da silinecek.',
+    sent: 'Gönderdim',
+    confirm: 'Mesajı gönderdikten sonra onayla.',
+    copied: 'Mesaj kopyalandı. Gönderdikten sonra onayla.',
+    failed: 'İşlem tamamlanamadı. Başka bir yöntem dene.',
+    leaving: 'Evden çıktım.',
+  },
+  en: {
+    missing: 'Some checks are incomplete',
+    savePartial: 'Save as incomplete',
+    shuffle: 'Shuffle jokes',
+    discard: 'Switching scenarios will discard unsaved checks and photos. Continue?',
+    switchScenario: 'Switch scenario',
+    deleteScenario: 'Delete this scenario?',
+    deleteRoutines: 'These routines and their reminders will also be deleted.',
+    sent: 'I sent it',
+    confirm: 'Confirm after sending the message.',
+    copied: 'Message copied. Confirm after sending it.',
+    failed: 'That didn’t work. Try another method.',
+    leaving: 'I just left home.',
+  },
+  de: {
+    missing: 'Einige Kontrollen sind noch offen',
+    savePartial: 'Als unvollständig speichern',
+    shuffle: 'Sprüche wechseln',
+    discard: 'Beim Wechsel gehen ungespeicherte Häkchen und Fotos verloren. Fortfahren?',
+    switchScenario: 'Szenario wechseln',
+    deleteScenario: 'Dieses Szenario löschen?',
+    deleteRoutines: 'Diese Routinen und ihre Erinnerungen werden ebenfalls gelöscht.',
+    sent: 'Ich habe sie gesendet',
+    confirm: 'Bestätige erst, wenn du die Nachricht gesendet hast.',
+    copied: 'Nachricht kopiert. Bestätige nach dem Senden.',
+    failed: 'Das hat nicht geklappt. Versuche eine andere Methode.',
+    leaving: 'Ich bin gerade losgegangen.',
+  },
+  ja: {
+    missing: '未確認の項目があります',
+    savePartial: '未確認のまま保存',
+    shuffle: 'ジョークを入れ替える',
+    discard: 'シナリオを変更すると、未保存のチェックと写真は失われます。続けますか？',
+    switchScenario: 'シナリオを変更',
+    deleteScenario: 'このシナリオを削除しますか？',
+    deleteRoutines: '次のルーティンとリマインダーも削除されます。',
+    sent: '送信しました',
+    confirm: 'メッセージを送信してから確認してください。',
+    copied: 'コピーしました。送信後に確認してください。',
+    failed: '操作できませんでした。別の方法をお試しください。',
+    leaving: '今、家を出ました。',
+  },
+  es: {
+    missing: 'Hay comprobaciones pendientes',
+    savePartial: 'Guardar como incompleto',
+    shuffle: 'Cambiar bromas',
+    discard: 'Al cambiar de escenario perderás las marcas y fotos sin guardar. ¿Continuar?',
+    switchScenario: 'Cambiar de escenario',
+    deleteScenario: '¿Eliminar este escenario?',
+    deleteRoutines: 'También se eliminarán estas rutinas y sus recordatorios.',
+    sent: 'Ya lo envié',
+    confirm: 'Confirma después de enviar el mensaje.',
+    copied: 'Mensaje copiado. Confirma después de enviarlo.',
+    failed: 'No se pudo completar la acción. Prueba otro método.',
+    leaving: 'Acabo de salir de casa.',
+  },
+  fr: {
+    missing: 'Certaines vérifications restent à faire',
+    savePartial: 'Enregistrer comme incomplet',
+    shuffle: 'Changer les blagues',
+    discard: 'Changer de scénario effacera les coches et photos non enregistrées. Continuer ?',
+    switchScenario: 'Changer de scénario',
+    deleteScenario: 'Supprimer ce scénario ?',
+    deleteRoutines: 'Ces routines et leurs rappels seront également supprimés.',
+    sent: 'Je l’ai envoyé',
+    confirm: 'Confirme après avoir envoyé le message.',
+    copied: 'Message copié. Confirme après l’envoi.',
+    failed: 'L’opération a échoué. Essaie une autre méthode.',
+    leaving: 'Je viens de partir.',
+  },
+  ko: {
+    missing: '확인하지 않은 항목이 있습니다',
+    savePartial: '미완료로 저장',
+    shuffle: '농담 바꾸기',
+    discard: '시나리오를 바꾸면 저장하지 않은 체크 표시와 사진이 사라집니다. 계속할까요?',
+    switchScenario: '시나리오 변경',
+    deleteScenario: '이 시나리오를 삭제할까요?',
+    deleteRoutines: '다음 루틴과 알림도 삭제됩니다.',
+    sent: '보냈어요',
+    confirm: '메시지를 보낸 후 확인해 주세요.',
+    copied: '메시지를 복사했어요. 보낸 후 확인해 주세요.',
+    failed: '작업을 완료하지 못했어요. 다른 방법을 시도해 보세요.',
+    leaving: '방금 집에서 출발했어요.',
+  },
+  pt: {
+    missing: 'Há verificações pendentes',
+    savePartial: 'Salvar como incompleto',
+    shuffle: 'Trocar piadas',
+    discard: 'Ao trocar de cenário, as marcações e fotos não salvas serão perdidas. Continuar?',
+    switchScenario: 'Trocar de cenário',
+    deleteScenario: 'Excluir este cenário?',
+    deleteRoutines: 'Estas rotinas e seus lembretes também serão excluídos.',
+    sent: 'Já enviei',
+    confirm: 'Confirme depois de enviar a mensagem.',
+    copied: 'Mensagem copiada. Confirme depois de enviar.',
+    failed: 'Não foi possível concluir. Tente outro método.',
+    leaving: 'Acabei de sair de casa.',
+  },
+  it: {
+    missing: 'Alcuni controlli sono incompleti',
+    savePartial: 'Salva come incompleto',
+    shuffle: 'Cambia battute',
+    discard: 'Cambiando scenario perderai le spunte e le foto non salvate. Continuare?',
+    switchScenario: 'Cambia scenario',
+    deleteScenario: 'Eliminare questo scenario?',
+    deleteRoutines: 'Verranno eliminate anche queste routine e i relativi promemoria.',
+    sent: 'L’ho inviato',
+    confirm: 'Conferma dopo aver inviato il messaggio.',
+    copied: 'Messaggio copiato. Conferma dopo averlo inviato.',
+    failed: 'Operazione non riuscita. Prova un altro metodo.',
+    leaving: 'Ho appena lasciato casa.',
+  },
+};

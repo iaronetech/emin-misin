@@ -1,12 +1,15 @@
 import React, { useEffect, useRef } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import type { RewardPack } from '../domain/rewardPacks';
+import { ScenicPanel } from './ScenicPanel';
 import { convertTempFromC, toLocaleUpper } from '../i18n/languages';
 import { getLocalePack } from '../i18n/localeRegistry';
 import { cardShadow, FONTS, RADII, type ThemePalette } from '../theme/tokens';
 import type { Language, TemperatureUnit, WeatherForecastSnapshot } from '../types/models';
 
 interface SwissBentoHeaderProps {
+  themePack?: RewardPack;
   palette: ThemePalette;
   lang: Language;
   tempUnit?: TemperatureUnit;
@@ -29,12 +32,8 @@ function pad2(n: number) {
   return String(n).padStart(2, '0');
 }
 
-/**
- * Design 3 — Neo-Swiss Modular 2-Column Bento Header:
- * Left module: Electric Cobalt (turns Signal Emerald at 100%) numeric counter + segmented LED progress bar.
- * Right module: Pure white 1.5px-bordered live weather & smart alert Bento tile.
- */
 export function SwissBentoHeader({
+  themePack,
   palette,
   lang,
   tempUnit = 'C',
@@ -68,7 +67,7 @@ export function SwissBentoHeader({
       : 0;
 
   const pack = getLocalePack(lang);
-  const statusBg = allChecked ? palette.success : palette.primary;
+  const statusBg = allChecked ? palette.successSolid : palette.primaryDark;
   const statusEyebrow =
     lang === 'tr'
       ? 'KONTROL DURUMU'
@@ -84,56 +83,100 @@ export function SwissBentoHeader({
   const displayCurrent = forecast ? convertTempFromC(forecast.currentTempC, tempUnit) : null;
   const displayEvening = forecast ? convertTempFromC(forecast.eveningMinC, tempUnit) : null;
 
+  const weatherAction = weatherEnabled ? onRefreshWeather : onOpenWeatherSettings;
+  const weatherIcon = forecast && forecast.precipProbabilityMax >= 40
+    ? 'umbrella-outline'
+    : forecast && forecast.eveningMinC <= 12
+      ? 'thermometer-outline'
+      : 'partly-sunny-outline';
+  const weatherMeta = forecast && forecast.precipProbabilityMax >= 30
+    ? `${forecast.precipProbabilityMax}%`
+    : `↓${displayEvening}°`;
+  const weatherHint = weatherEnabled && forecast
+    ? weatherSuggestionTitle ?? calmDayHint
+    : weatherEnabled ? pack.ui.weather.refreshBtn : pack.ui.weather.cardTitle;
+
+  const status = (
+    <>
+      <Text style={[styles.monoEyebrow, { color: '#FFFFFF' }]}>{statusEyebrow}</Text>
+      <View style={themePack ? styles.scenicCounter : styles.counterRow}>
+        <Text
+          style={[styles.bigCounter, themePack && styles.scenicNumber]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+        >
+          {pad2(checkedCount)}/{pad2(totalCount)}
+        </Text>
+        <Text style={styles.leftSub}>{allChecked ? allDoneLabel : remainingHint}</Text>
+      </View>
+      <View style={styles.segmentsRow}>
+        {Array.from({ length: segCount }, (_, idx) => (
+          <View
+            key={idx}
+            style={[
+              styles.segmentBar,
+              { backgroundColor: idx < filledSegs ? '#FFFFFF' : 'rgba(255, 255, 255, 0.28)' },
+            ]}
+          />
+        ))}
+      </View>
+    </>
+  );
+
+  if (themePack) {
+    return (
+      <View style={[styles.scenicCard, cardShadow(palette), { backgroundColor: palette.surface }]}>
+        <ScenicPanel pack={themePack} color={statusBg}>{status}</ScenicPanel>
+        <Pressable
+          accessibilityRole="button"
+          onPress={weatherAction}
+          style={({ pressed }) => [
+            styles.weatherStrip,
+            { backgroundColor: pressed ? palette.primarySoft : palette.surface },
+          ]}
+        >
+          <Ionicons name={weatherIcon} size={18} color={palette.primary} />
+          <View style={styles.conditions}>
+            <Text style={[styles.monoEyebrow, { color: palette.textMuted }]}>{weatherEyebrow}</Text>
+            {weatherEnabled && forecast ? (
+              <Text style={[styles.tempMeta, { color: palette.text }]}>
+                {displayCurrent}°{tempUnit} · {weatherMeta}
+              </Text>
+            ) : null}
+          </View>
+          <Text style={[styles.weatherPillText, styles.stripHint, { color: palette.primary }]}>
+            {weatherHint}
+          </Text>
+          {weatherLoading ? (
+            <ActivityIndicator size="small" color={palette.primary} />
+          ) : (
+            <Ionicons
+              name={weatherEnabled ? 'refresh-outline' : 'chevron-forward'}
+              size={16}
+              color={palette.primary}
+            />
+          )}
+        </Pressable>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.bentoRow}>
-      {/* LEFT MODULE: COBALT / EMERALD STATUS COUNTER */}
       <View
         style={[
           styles.bentoBox,
           styles.leftBox,
           cardShadow(palette),
-          {
-            backgroundColor: statusBg,
-            borderColor: statusBg,
-          },
+          { backgroundColor: statusBg, borderColor: statusBg },
         ]}
       >
-        <Text style={[styles.monoEyebrow, { color: 'rgba(255,255,255,0.82)' }]}>
-          {statusEyebrow}
-        </Text>
-
-        <View style={styles.counterRow}>
-          <Text style={styles.bigCounter}>
-            {pad2(checkedCount)}/{pad2(totalCount)}
-          </Text>
-          <Text style={styles.leftSub} numberOfLines={1}>
-            {allChecked ? allDoneLabel : remainingHint}
-          </Text>
-        </View>
-
-        <View style={styles.segmentsRow}>
-          {Array.from({ length: segCount }).map((_, idx) => {
-            const on = idx < filledSegs;
-            return (
-              <View
-                key={idx}
-                style={[
-                  styles.segmentBar,
-                  {
-                    backgroundColor: on
-                      ? '#FFFFFF'
-                      : 'rgba(255, 255, 255, 0.28)',
-                  },
-                ]}
-              />
-            );
-          })}
-        </View>
+        {status}
       </View>
 
-      {/* RIGHT MODULE: LIVE WEATHER TELEMETRY BENTO */}
       <Pressable
-        onPress={weatherEnabled ? onRefreshWeather : onOpenWeatherSettings}
+        accessibilityRole="button"
+        onPress={weatherAction}
         style={({ pressed }) => [
           styles.bentoBox,
           styles.rightBox,
@@ -148,7 +191,6 @@ export function SwissBentoHeader({
         <View style={styles.rightTopRow}>
           <Text
             style={[styles.monoEyebrow, { color: palette.textMuted }]}
-            numberOfLines={1}
           >
             {weatherEyebrow}
           </Text>
@@ -164,9 +206,7 @@ export function SwissBentoHeader({
                 {displayCurrent}°{tempUnit}
               </Text>
               <Text style={[styles.tempMeta, { color: palette.primary }]}>
-                {forecast.precipProbabilityMax >= 30
-                  ? `${forecast.precipProbabilityMax}%`
-                  : `↓${displayEvening}°`}
+                {weatherMeta}
               </Text>
             </View>
 
@@ -181,13 +221,7 @@ export function SwissBentoHeader({
               ]}
             >
               <Ionicons
-                name={
-                  forecast.precipProbabilityMax >= 40
-                    ? 'umbrella-outline'
-                    : forecast.eveningMinC <= 12
-                      ? 'thermometer-outline'
-                      : 'partly-sunny-outline'
-                }
+                name={weatherIcon}
                 size={11}
                 color={
                   weatherSuggestionTitle ? palette.primary : palette.textSecondary
@@ -202,9 +236,8 @@ export function SwissBentoHeader({
                       : palette.textSecondary,
                   },
                 ]}
-                numberOfLines={1}
               >
-                {weatherSuggestionTitle ?? calmDayHint}
+                {weatherHint}
               </Text>
             </View>
           </>
@@ -229,11 +262,8 @@ export function SwissBentoHeader({
               <Ionicons name="refresh-outline" size={12} color={palette.primary} />
               <Text
                 style={[styles.weatherPillText, { color: palette.primary }]}
-                numberOfLines={1}
               >
-                {weatherEnabled
-                  ? pack.ui.weather.refreshBtn
-                  : pack.ui.weather.cardTitle}
+                {weatherHint}
               </Text>
             </View>
           </>
@@ -244,6 +274,33 @@ export function SwissBentoHeader({
 }
 
 const styles = StyleSheet.create({
+  scenicCard: {
+    borderRadius: RADII.lg,
+    overflow: 'hidden',
+  },
+  scenicCounter: {
+    gap: 2,
+  },
+  scenicNumber: {
+    fontSize: 27,
+    lineHeight: 32,
+  },
+  weatherStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 44,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    gap: 7,
+  },
+  conditions: {
+    maxWidth: '45%',
+    gap: 2,
+  },
+  stripHint: {
+    textAlign: 'right',
+    fontSize: 12,
+  },
   bentoRow: {
     flexDirection: 'row',
     gap: 9,
@@ -266,13 +323,14 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.monoBold,
     fontSize: 9,
     letterSpacing: 0.8,
-    textTransform: 'uppercase',
+    flexShrink: 1,
   },
   counterRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'baseline',
     justifyContent: 'space-between',
-    gap: 6,
+    gap: 4,
     marginTop: 4,
   },
   bigCounter: {
@@ -294,11 +352,11 @@ const styles = StyleSheet.create({
     borderRadius: 2.5,
   },
   leftSub: {
-    flex: 1,
-    textAlign: 'right',
+    flexShrink: 1,
+    textAlign: 'left',
     fontFamily: FONTS.medium,
-    fontSize: 10.5,
-    color: 'rgba(255,255,255,0.88)',
+    fontSize: 11,
+    color: '#FFFFFF',
   },
   rightTopRow: {
     flexDirection: 'row',
@@ -340,6 +398,6 @@ const styles = StyleSheet.create({
   weatherPillText: {
     flex: 1,
     fontFamily: FONTS.displaySemi,
-    fontSize: 10,
+    fontSize: 11,
   },
 });

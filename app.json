@@ -34,6 +34,7 @@
     },
     "android": {
       "package": "com.eminmisin.app",
+      "allowBackup": false,
       "adaptiveIcon": {
         "backgroundColor": "#1D4ED8",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -97,7 +98,19 @@
             "./assets/sounds/paper_stamp.wav",
             "./assets/sounds/bike_bell.wav",
             "./assets/sounds/coffee_pour.wav",
-            "./assets/sounds/sparkle_shing.wav"
+            "./assets/sounds/sparkle_shing.wav",
+            "./assets/sounds/lagoon.wav",
+            "./assets/sounds/sunset.wav",
+            "./assets/sounds/aurora.wav",
+            "./assets/sounds/blossom.wav",
+            "./assets/sounds/forest.wav",
+            "./assets/sounds/harbor.wav",
+            "./assets/sounds/dunes.wav",
+            "./assets/sounds/neon.wav",
+            "./assets/sounds/lavender.wav",
+            "./assets/sounds/reef.wav",
+            "./assets/sounds/alpine.wav",
+            "./assets/sounds/cappadocia.wav"
           ]
         }
       ],
@@ -111,7 +124,7 @@
             {
               "name": "DepartureStatusWidget",
               "displayName": "Emin misin?",
-              "description": "Son çıkış kontrol durumunu kilit ekranında ve ana ekranda tek bakışta gör.",
+              "description": "Son çıkış kontrol durumunu tek bakışta gör.",
               "ios": {
                 "supportedFamilies": [
                   "systemSmall",
